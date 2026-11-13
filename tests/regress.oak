@@ -119,3 +119,18 @@
 		'then)
       'else))
 (check "BC-3 long branch in a remapped method" (rg-probe (make rg-ivt) #f) 'else)
+
+;;; TH-2: a semaphore's SIGNAL takes the semaphore's mutex before the
+;;; scheduler's lock, so a producer and a consumer process do not
+;;; deadlock (SIGNAL holding the scheduler, waiting for the mutex of a
+;;; preempted WAIT).
+(define rg-sem (make semaphore))
+(check "TH-2 semaphore producer and consumer"
+       (let* ((n 200)
+	      (consumer (future (block (dotimes (i n) (wait rg-sem)) 'done)))
+	      (producer (future (block (dotimes (i n)
+					 (signal rg-sem)
+					 (when (zero? (modulo i 7)) (pause)))
+				       'sent))))
+	 (list (force producer) (force consumer)))
+       '(sent done))

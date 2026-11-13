@@ -781,8 +781,12 @@
 ;;; acquire the semaphore)
 
 (add-method (signal (semaphore s-value s-Q) self)
-  (acquire-scheduler)
+  ;; The semaphore's mutex first, then the scheduler's lock.  The other
+  ;; way round, a SIGNAL holding the scheduler waited for the mutex of a
+  ;; WAIT preempted while holding it, and inside the scheduler a mutex
+  ;; wait only yields, so neither could go on (TH-2).
   (acquire-mutex self)
+  (acquire-scheduler)
 
   (set! s-value (+ s-value 1))
   (when (<= s-value 0) ;; wake up the next blocked process
@@ -791,8 +795,8 @@
 	  ((cdr w))
 	  (enqueue w *scheduleQ*))))
 
-  (release-mutex self)
   (release-scheduler)
+  (release-mutex self)
   nil)
 
 ;;; future.oak

@@ -196,7 +196,9 @@ Synchronization primitives (all in `multiproc.oak`):
   thread (`%thread-index`): its section switches processes but runs
   with alarms off.
 - **Semaphore**: Mutex + waiting queue.  Blocked processes enqueued,
-  woken on `signal`.
+  woken on `signal`.  Lock order: the semaphore's mutex, then the
+  scheduler's lock (`signal`); the other order deadlocked against a
+  `wait` preempted while holding the mutex (TH-2).
 - **Futures**: Lazy evaluation with dependent process queue;
   auto-scheduled computation.
 - **Scheduler**: Global `*scheduleQ*` protected by mutex + alarm
