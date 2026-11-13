@@ -1542,11 +1542,14 @@ ms_request_cycle(const char *reason)
     oak_mutex_unlock(&gc_concurrent_lock);
 }
 
-/* No room for AMOUNT words: wait for the next cycle to end (asking
-   for one if none is running), parked at a safepoint.  alloc_lock is
+/* No room for AMOUNT words (ALLOC), or a collection the program asked
+   for: wait for the next cycle to end (asking for one if none is
+   running), parked at a safepoint.  Only an allocation's wait counts
+   as a thread having waited, which grows the budget (ms_set_budget):
+   a program calling GC in a loop is not short of room.  alloc_lock is
    held on entry and again on return. */
 static void
-ms_wait_cycle(const char *reason, size_t amount)
+ms_wait_cycle(const char *reason, size_t amount, bool alloc)
 {
     int idx = *(int *)oak_tls_get(index_key);
     unsigned long target;
@@ -1566,7 +1569,8 @@ ms_wait_cycle(const char *reason, size_t amount)
     GC_READY_SET(idx);
     oak_mutex_lock(&gc_concurrent_lock);
     target = gc_cycles_done + 1;
-    ms_waited = true;
+    if (alloc)
+	ms_waited = true;
     if (amount > gc_request_amount)
 	gc_request_amount = amount;
     if (!SHARED_GET(gc_concurrent_in_progress) && !SHARED_GET(gc_requested)) {
@@ -3890,7 +3894,7 @@ ms_collect(bool pre_dump, char *reason, size_t amount)
 	return;
     }
 #ifdef THREADS
-    ms_wait_cycle(reason, amount);
+    ms_wait_cycle(reason, amount, true);
 #else
     ms_run_cycle(reason, amount);
 #endif
@@ -3911,10 +3915,10 @@ ms_collect_explicit(const char *reason)
 	else
 	    oak_thread_yield();
     }
-#endif
-    ms_collect(false, (char *)reason, 0);
-#ifdef THREADS
+    ms_wait_cycle(reason, 0, false);
     oak_mutex_unlock(&alloc_lock);
+#else
+    ms_run_cycle(reason, 0);
 #endif
 }
 

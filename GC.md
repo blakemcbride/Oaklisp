@@ -789,7 +789,8 @@ it measured (`ms_set_budget`, `ms_set_pacing`):
   costs every thread a root scan and the marker its rounds whatever
   the heap size, so cycles come at least 16 marks' worth and 32 ms of
   allocation apart however little is live; grown by half after a cycle in which a thread
-  waited, and never more than doubled in one cycle (one long cycle is
+  waited for room (not for a collection the program asked for, which
+  in a loop once grew the heap to 50 times its need), and never more than doubled in one cycle (one long cycle is
   not a trend); capped by `MAX_NEW_SPACE_SIZE`;
 - headroom = A, between an eighth and a half of the budget.
 
