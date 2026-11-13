@@ -102,3 +102,20 @@
        (rg-rest-loop 'a 'b 'c) '((a b c) (a b c)))
 (check "BC-2 rest args from a loop in tail position" (rg-rest-tail 'a 'b) '(a b))
 (check "BC-2 rest args from a label used as a value" (rg-rest-value 'x 'y) '((x y)))
+
+;;; BC-3: remapping a method's ivars (its ADD-METHOD lists them in
+;;; another order than the type) skips the offset after a long branch:
+;;; this branch's offset decodes as STORE-BP 2, which was remapped, and
+;;; the method jumped into its own middle and looped.
+(define-instance rg-ivt type '(a b c) (list object))
+(define-instance rg-probe operation)
+(add-method (rg-probe (rg-ivt c b a) self flag)
+  (if flag
+      (block
+		(set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b)
+		(set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b)
+		(set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b)
+		(set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b) (set! a b)
+		'then)
+      'else))
+(check "BC-3 long branch in a remapped method" (rg-probe (make rg-ivt) #f) 'else)

@@ -95,10 +95,20 @@
 	       (cond ((<= limit i) new-code-vector)
 		     (else
 		      (let ((x (nth new-code-vector i)))
-			(cond ((= x #x600)
-			       ;; LOAD-IMM, op=0 and arg=6: skip the
+			(cond ((or (= x #x600) (= x #x2700))
+			       ;; LOAD-IMM (LOAD-GLO, LOAD-CODE), op=0 and
+			       ;; arg=6, and LOAD-GLO-CON, arg=39: skip the
 			       ;; padding to the next ref and the ref.
 			       (aux (+ (* ipr (quotient (+ i ipr) ipr)) ipr)))
+			      ((or (= x #x2300) (= x #x2400) (= x #x2500)
+				   (= x #x2E00))
+			       ;; LONG-BRANCH, LONG-BRANCH-NIL, LONG-BRANCH-T
+			       ;; and PUSH-CXT-LONG, args 35, 36, 37 and 46:
+			       ;; skip the offset after them.  (Decoded as
+			       ;; an instruction, an offset that looked like
+			       ;; LOAD-BP, STORE-BP or MAKE-BP-LOC was
+			       ;; remapped, and the code jumped elsewhere.)
+			       (aux (+ i 2)))
 			      (else
 			       (let ((op (bit-and #x3F (ash-right x 2))))
 				 (if (or (= op 12) ;load-bp
