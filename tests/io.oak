@@ -98,3 +98,15 @@
 	       (io-caught (lambda () (position out)))
 	       (interactive? in)))
        '(caught caught caught #f))
+
+;;; IO-2: a close whose flush fails (/dev/full) is an error, and the
+;;; stream is closed all the same: a second close is the error of
+;;; closing a closed stream, not a second fclose of the freed FILE.
+;;; Where there is no /dev/full the check has nothing to do.
+(check "IO-2 failed close"
+       (catch-errors (error-opening (lambda (e) '(caught caught)))
+	 (let ((s (open-output-file "/dev/full")))
+	   (write-char s #\a)
+	   (list (io-caught (lambda () (close s)))
+		 (io-caught (lambda () (close s))))))
+       '(caught caught))

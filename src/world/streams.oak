@@ -315,14 +315,17 @@
 (define-instance flush operation)
 
 (add-method (close (file-stream fd) self)
-  (cond ((null? fd)
-	 (cerror "Proceed."
-		 "attempt to close ~S, which is already closed." self))
-	(((%stream-primitive 6) fd)
-	 (set! fd nil))
-	(else
-	 (cerror "Ignore the problem."
-		 "couldn't close ~S." self))))
+  (if (null? fd)
+      (cerror "Proceed."
+	      "attempt to close ~S, which is already closed." self)
+      ;; fclose frees the FILE whether it succeeds or not (a write it
+      ;; flushes can fail), so FD goes either way: kept, a second close
+      ;; freed it again (IO-2).
+      (let ((ok ((%stream-primitive 6) fd)))
+	(set! fd nil)
+	(unless ok
+	  (cerror "Ignore the problem."
+		  "couldn't close ~S." self)))))
 
 (add-method (flush (file-stream fd) self)
   (cond ((null? fd)
