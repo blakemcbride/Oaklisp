@@ -679,7 +679,8 @@ oak_native_direct_return(unsigned *k)
 
 /* ^SUPER-TAIL: oak_rt_super_call found the method (shaped like
    oak_native_call), or asks for the trap with the type back on the
-   stack. */
+   stack.  ^SUPER-TAIL is the arged op 34 (argument 0): its trap is
+   the arged table's, as in the emulator, not argless 34 (BIT-NOT). */
 #ifdef ON_MUSTTAIL
 #define ON_SUPER_TAIL(ktrap)						\
   do { oak_rt_fn _on_f;							\
@@ -690,7 +691,7 @@ oak_native_direct_return(unsigned *k)
 	 case 1: return OAK_NATIVE_CONTINUE;				\
 	 default:							\
 	   sp = value_stack.sp;						\
-	   ON_TRAP(34, e_nargs + 2, ktrap);				\
+	   ON_ATRAP(34, 0, e_nargs + 2, ktrap);			\
 	 } } while (0)
 #else
 #define ON_SUPER_TAIL(ktrap)						\
@@ -702,7 +703,7 @@ oak_native_direct_return(unsigned *k)
 	 case 1: return OAK_NATIVE_CONTINUE;				\
 	 default:							\
 	   sp = value_stack.sp;						\
-	   ON_TRAP(34, e_nargs + 2, ktrap);				\
+	   ON_ATRAP(34, 0, e_nargs + 2, ktrap);			\
 	 } } while (0)
 #endif
 

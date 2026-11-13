@@ -70,3 +70,14 @@
 (check "NR-1 lambda site after add-method"
        (list rg-lop-before rg-lop-object (rg-call-lop 5) (rg-call-lop 'a))
        '((1 1) 2 3 2))
+
+;;; NR-2: ^SUPER with no method signals ^SUPER-NOT-FOUND in native code
+;;; too (the native world, oakc executables), not BIT-NOT's error.
+(define-instance rg-base type '() (list object))
+(define-instance rg-mid type '() (list rg-base))
+(define-instance rg-sop operation)
+(add-method (rg-sop (rg-mid) self) (^super rg-base rg-sop self))
+(check "NR-2 ^super with no method"
+       (catch-errors (^super-not-found (lambda (e) 'not-found))
+	 (rg-sop (make rg-mid)))
+       'not-found)
