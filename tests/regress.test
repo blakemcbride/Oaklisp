@@ -1,9 +1,17 @@
 #!/bin/sh
-# Regressions (regress.oak), from source and compiled.
+# Regressions (regress.oak): from source, compiled, and compiled
+# natively (mixed mode; skipped without a C compiler).
 . "$(dirname "$0")/testlib.sh"
 rm -rf regress-check && mkdir regress-check && cd regress-check || exit 99
 run_oak_test regress.oak || fail "from source"
 cp "$testdir/regress.oak" compiled.oak
 oak -- --compile compiled --exit >compile.log 2>&1 || fail "compile"
+cp "$testdir/regress.oak" native.oak
+oak -- --compile-native native --exit >native.log 2>&1 || fail "native compile"
 testdir=$(pwd)
 run_oak_test compiled.oa || fail "compiled"
+if test -f native.so; then
+  run_oak_test native.oa || fail "native"
+else
+  echo "no native module built (no C compiler or dlopen?)"
+fi

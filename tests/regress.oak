@@ -31,3 +31,16 @@
 (check "BC-1 nested named let" (rg-nested-let 3) '(3 2 1))
 (check "BC-1 nested labels" (rg-nested-labels 4) '(4 3 2 1))
 (check "BC-1 nested tail loops" (rg-nested-tail 3) '(1 2 3))
+
+;;; NC-1: the native translator's abstract stack stays aligned through
+;;; STORE-STK, BLAST and MAKE-CELL, so no tag check is dropped on a
+;;; slot it only thought was a fixnum or a pair.
+(define (rg-list2 a b) (list a b))
+(define (rg-blast p) (rg-list2 (+ (let ((y (car p))) (* y y)) 7) 3))
+(define (rg-cell p)
+  (let ((a '(1 . 2)) (c (cdr p)))
+    (let ((r (car c)))
+      (set! a r)
+      a)))
+(check "NC-1 blast" (rg-blast '(10000000000)) '(100000000000000000007 3))
+(check "NC-1 make-cell" (catch-errors (general-error (lambda (e) 'error)) (rg-cell '(1 . 7))) 'error)

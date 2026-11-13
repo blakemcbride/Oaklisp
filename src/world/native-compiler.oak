@@ -331,6 +331,14 @@
 	((null? astack) '())
 	(else (native-astack-pop (cdr astack) (- n 1)))))
 
+;;; ASTACK with entry N (from the top) now TOK; an entry deeper than
+;;; the modeled ones stays unmodeled.
+
+(define (native-astack-set astack n tok)
+  (cond ((null? astack) '())
+	((= n 0) (cons tok (cdr astack)))
+	(else (cons (car astack) (native-astack-set (cdr astack) (- n 1) tok)))))
+
 (define (native-type-token x)
   (cond ((null? x) 'nil)
 	((fixnum? x) 'fixnum)
@@ -365,9 +373,15 @@
     ((check-nargs check-nargs-gte) (native-astack-pop astack 1))
     ((load-stk)
      (cons (native-astack-ref astack (cadr instr)) astack))
-    ((store-stk blast)
-     ;; Writes below the top: forget the written slot conservatively.
-     (native-astack-pop astack (+ (cadr instr) 1)))
+    ;; STORE-STK n copies the top into entry n; BLAST n pops the top
+    ;; into entry n, which is entry n-1 once the top is gone.
+    ((store-stk)
+     (native-astack-set astack (cadr instr) (native-astack-ref astack 0)))
+    ((blast)
+     (if (< (cadr instr) 1)
+	 (native-astack-pop astack 1)
+	 (native-astack-set (native-astack-pop astack 1) (- (cadr instr) 1)
+			    (native-astack-ref astack 0))))
     ((pop) (native-astack-pop astack (cadr instr)))
     ((swap) '())
     ((blt-stk)
@@ -379,8 +393,10 @@
     ((load-imm-fix) (cons 'fixnum astack))
     ((load-imm) (cons (native-type-token (cadr instr)) astack))
     ((load-glo-con) (cons (cons 'glo (cadr instr)) astack))
-    ((load-glo load-code make-cell make-env-loc make-bp-loc)
+    ((load-glo load-code make-env-loc make-bp-loc)
      (cons 'unknown astack))
+    ;; Replaces the top with a cell holding it.
+    ((make-cell) (cons 'unknown (native-astack-pop astack 1)))
     ((contents set-contents) '())
     ((plus subtract times)
      ;; The result can be a bignum (the overflow trap), so only its
