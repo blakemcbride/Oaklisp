@@ -184,6 +184,18 @@
 	 (signal s)
 	 (thread-join t))
        'woken)
+(check "TH-1: threads made by threads that exit at once"
+       ;; The child copied its parent's registers when it started, by
+       ;; which time the parent had often exited and its register set
+       ;; been freed: a segfault every run.
+       (let loop ((i 0))
+	 (if (< i 3000)
+	     (block
+	       (thread-join
+		(make-thread (lambda () (make-thread (lambda () 'inner)) 'outer)))
+	       (loop (+ i 1)))
+	     'started))
+       'started)
 
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))

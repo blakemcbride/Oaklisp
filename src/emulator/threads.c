@@ -188,10 +188,14 @@ oak_thread_blocking_end(void)
 }
 #endif
 
+/* What a new thread starts from.  The parent's registers are copied
+   here by the parent, in create_thread: by the time the child runs,
+   the parent may have exited and its register set been freed, or its
+   slot been given to another thread. */
 typedef struct {
   ref_t start_operation;
-  int parent_index;
   int my_index;
+  register_set_t parent_regs;
 } start_info_t;
 
 #ifdef THREADS
@@ -234,8 +238,8 @@ int create_thread(ref_t start_operation)
   GC_READY_CLEAR(index);
   GC_THREAD_DEAD_SET(index, 0);
   info_p->start_operation = start_operation;
-  info_p->parent_index = *((int *)oak_tls_get(index_key));
   info_p->my_index = index;
+  info_p->parent_regs = *register_array[*((int *)oak_tls_get(index_key))];
   if (oak_thread_create(&new_thread, init_thread, (void *)info_p)) {
     free(info_p);
     release_thread_slot(index);
@@ -305,8 +309,7 @@ static void *init_thread (void *info_p)
     return 0;
   }
 
-  memcpy(register_array[my_index], register_array[info.parent_index],
-	 sizeof(register_set_t));
+  *register_array[my_index] = info.parent_regs;
   /* Alarms start off in a new thread, whatever its parent's were. */
   register_array[my_index]->timer_counter = 0;
   register_array[my_index]->timer_increment = 0;
