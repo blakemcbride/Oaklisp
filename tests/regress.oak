@@ -44,3 +44,16 @@
       a)))
 (check "NC-1 blast" (rg-blast '(10000000000)) '(100000000000000000007 3))
 (check "NC-1 make-cell" (catch-errors (general-error (lambda (e) 'error)) (rg-cell '(1 . 7))) 'error)
+
+;;; NC-2: a function that can leave by a tail call has no known result
+;;; type, and a call's result type is not trusted where the callee can
+;;; be redefined (regress.test redefines these two after loading).
+(define (rg-big n) (* n 100000000000000000000))
+(define (rg-tail n) (if (= n 0) 0 (rg-big n)))
+(define (rg-after-tail n) (+ (rg-tail n) 1))
+(define (rg-k0) 0)
+(define (rg-hk) (+ (rg-k0) 1))
+(define (rg-mk) (cons 1 2))
+(define (rg-use) (car (rg-mk)))
+(check "NC-2 result of a tail call" (rg-after-tail 5) 500000000000000000001)
+(check "NC-2 callee before redefinition" (list (rg-hk) (rg-use)) '(1 1))

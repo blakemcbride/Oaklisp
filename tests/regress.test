@@ -12,6 +12,13 @@ testdir=$(pwd)
 run_oak_test compiled.oa || fail "compiled"
 if test -f native.so; then
   run_oak_test native.oa || fail "native"
+  # NC-2: callees redefined after the native code was compiled.
+  out=$(oak -- --load native.oa --eval '(define (rg-k0) 1/2)' \
+    --eval '(define (rg-mk) 12345)' \
+    --eval "(check \"NC-2 redefined callees\" (list (rg-hk) (catch-errors (general-error (lambda (e) 'error)) (rg-use))) '(3/2 error))" \
+    --exit 2>&1)
+  echo "$out" | grep -a 'NC-2 redefined'
+  printf '%s' "$out" | grep -q '^PASS NC-2 redefined callees' || fail "redefined callees"
 else
   echo "no native module built (no C compiler or dlopen?)"
 fi

@@ -1165,6 +1165,9 @@
 		  (error "No C translation for ~S (native compiler, strict mode)."
 			 instr))
 		(let ((k (new-resume)))
+		  ;; It may leave the block (a tail call, a return), with
+		  ;; a value of no known type.
+		  (native-note-rtype index 'unknown)
 		  (set! escapes (cons (cons instr k) escapes))
 		  (native-count-escape (car instr))
 		  (emit (format #f "~AON_ESCAPE(E~D);" prefix
@@ -1416,11 +1419,20 @@
 					    '(glo . nth)))
 			       '(setter-of . nth))
 			      ((not target) 'unknown)
+			      ;; Only in a closed world: elsewhere the
+			      ;; callee can be redefined, its guard then
+			      ;; misses, and the generic call returns
+			      ;; whatever the new definition does.
+			      ((not #*native-whole-program?) 'unknown)
 			      ((eq? (car target) 'same) (caddr target))
 			      ((eq? (car target) 'cross-pinned)
 			       (nth target 3))
 			      (else 'unknown))))
 	    (set! skip-next #f)
+	    ;; A tail call leaves the block with whatever the callee
+	    ;; returns: the block's result type is no longer known.
+	    (when (memq op '(funcall-tail ^super-tail))
+	      (native-note-rtype index 'unknown))
 	    (format body "  /* ~A */~%" (native-c-identifier (#^string op)))
 	    (if excluded?
 	      (block
