@@ -1,0 +1,33 @@
+;;; Regressions: each check is a bug that was found and fixed (the IDs
+;;; are those of the bug list it came from).  Run from source and
+;;; compiled by regress.test, and in every mode by modes.test.
+
+(define (check name got expected)
+  (if (equal? got expected)
+      (format #t "PASS ~A~%" name)
+      (format #t "FAIL ~A: got ~S expected ~S~%" name got expected))
+  (flush standard-output))
+
+(set! #*print-length #f)
+(set! #*print-level #f)
+
+;;; BC-1: a call of an outer label in tail position of an inner LABELS
+;;; that is not itself in tail position of the outer one is no jump.
+(define (rg-nested-let k)
+  (let g ((n k))
+    (if (= n 0) '()
+	(cons n (let h ((m n)) (if (= m 0) (g (- n 1)) (h (- m 1))))))))
+(define (rg-nested-labels k)
+  (labels ((g (lambda (n)
+		(if (= n 0) '()
+		    (cons n (labels ((h (lambda (m)
+					  (if (= m 0) (g (- n 1)) (h (- m 1))))))
+			      (h n)))))))
+    (g k)))
+(define (rg-nested-tail k)
+  (let g ((n k) (acc '()))
+    (if (= n 0) acc
+	(let h ((m n)) (if (= m 0) (g (- n 1) (cons n acc)) (h (- m 1)))))))
+(check "BC-1 nested named let" (rg-nested-let 3) '(3 2 1))
+(check "BC-1 nested labels" (rg-nested-labels 4) '(4 3 2 1))
+(check "BC-1 nested tail loops" (rg-nested-tail 3) '(1 2 3))

@@ -173,6 +173,12 @@
 ;;;        identify combinations in tail-recursive spots relative to labels
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;;; The TAIL-POS? of a combination is the list of the LABELS nodes it
+;;; is in tail position relative to: only a call to a label of one of
+;;; those can be a jump.  A call in tail position of an inner LABELS
+;;; that is itself not in tail position of an outer one is not a tail
+;;; call of the outer one: jumping there would leave the inner one's
+;;; context (a PUSH-CXT around an argument, say) on the stack.
 
 (define-instance mark-tail-nodes operation)
 
@@ -183,37 +189,38 @@
 
   (add-method (mark-tail-nodes (ast-labels-node) self)
     (walk-ast self mark-tail-nodes)
-    (you-are-in-tail-pos self))
+    (walk-ast-with-arg self you-are-in-tail-pos self))
 
   (add-method (mark-tail-nodes (ast-combination-node tail-pos?) self)
-    (set! tail-pos? nil) ;erase previous analysis
+    (set! tail-pos? '()) ;erase previous analysis
     (walk-ast self mark-tail-nodes))
 
-  (add-method (you-are-in-tail-pos (ast-node) self) nil)	;no-op
+  (add-method (you-are-in-tail-pos (ast-node) self labels) nil)	;no-op
 
-  (add-method (you-are-in-tail-pos (ast-if-node consequent alternate) self)
-    (you-are-in-tail-pos consequent)
-    (you-are-in-tail-pos alternate))
+  (add-method (you-are-in-tail-pos (ast-if-node consequent alternate) self labels)
+    (you-are-in-tail-pos consequent labels)
+    (you-are-in-tail-pos alternate labels))
 
-  (add-method (you-are-in-tail-pos (ast-labels-node) self)
-    (walk-ast self you-are-in-tail-pos))
+  (add-method (you-are-in-tail-pos (ast-labels-node) self labels)
+    (walk-ast-with-arg self you-are-in-tail-pos labels))
 
-  (add-method (you-are-in-tail-pos (ast-block-node body) self)
-    (you-are-in-tail-pos (last body)))
+  (add-method (you-are-in-tail-pos (ast-block-node body) self labels)
+    (you-are-in-tail-pos (last body) labels))
 
-  (add-method (you-are-in-tail-pos (ast-combination-node op tail-pos?) self)
-    (set! tail-pos? t)
+  (add-method (you-are-in-tail-pos (ast-combination-node op tail-pos?) self labels)
+    (unless (memq labels tail-pos?)
+      (set! tail-pos? (cons labels tail-pos?)))
     (if (is-a? op ast-method-node)
-	(you-are-in-tail-pos op)))		;so that LET will work.
+	(you-are-in-tail-pos op labels)))	;so that LET will work.
 
-  (add-method (you-are-in-tail-pos (ast-method-node status body) self)
+  (add-method (you-are-in-tail-pos (ast-method-node status body) self labels)
     (if (eq? status 'inline)
-	(you-are-in-tail-pos body))))
+	(you-are-in-tail-pos body labels))))
 
 
 
 
-
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;                      resolve lexical variables                      ;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -424,13 +431,15 @@
 
   (add-method (look-for-non-tail-call (ast-combination-node op tail-pos?) self)
     (walk-ast self look-for-non-tail-call)
-    (if (not tail-pos?)
-	(your-out-of-place op)))
+    (your-out-of-place op tail-pos?))
 
-  (add-method (your-out-of-place (ast-node) self)
+  ;; A call of a label is a jump only in tail position relative to the
+  ;; LABELS that defines it (see MARK-TAIL-NODES).
+  (add-method (your-out-of-place (ast-node) self tails)
     nil)
-  (add-method (your-out-of-place (ast-variable-node var-type name source-contour) self)
-    (if (eq? var-type 'label)
+  (add-method (your-out-of-place (ast-variable-node var-type name source-contour) self tails)
+    (if (and (eq? var-type 'label)
+	     (not (memq source-contour tails)))
 	(set! (cant-jump? source-contour name) t))))
 
 

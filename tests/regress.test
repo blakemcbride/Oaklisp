@@ -1,0 +1,9 @@
+#!/bin/sh
+# Regressions (regress.oak), from source and compiled.
+. "$(dirname "$0")/testlib.sh"
+rm -rf regress-check && mkdir regress-check && cd regress-check || exit 99
+run_oak_test regress.oak || fail "from source"
+cp "$testdir/regress.oak" compiled.oak
+oak -- --compile compiled --exit >compile.log 2>&1 || fail "compile"
+testdir=$(pwd)
+run_oak_test compiled.oa || fail "compiled"

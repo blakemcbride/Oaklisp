@@ -20,3 +20,4 @@ props/
 fuzz/
 stacks/
 interrupt/
+regress-check/
