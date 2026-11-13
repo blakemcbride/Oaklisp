@@ -57,3 +57,16 @@
 (define (rg-use) (car (rg-mk)))
 (check "NC-2 result of a tail call" (rg-after-tail 5) 500000000000000000001)
 (check "NC-2 callee before redefinition" (list (rg-hk) (rg-use)) '(1 1))
+
+;;; NR-1: a native call site of a lambda operation follows ADD-METHOD,
+;;; which writes the operation's lambda slot in place.
+(define-instance rg-lop operation)
+(add-method (rg-lop (object) x) 1)
+(define (rg-call-lop x) (rg-lop x))
+(define rg-lop-before (list (rg-call-lop 5) (rg-call-lop 5)))
+(add-method (rg-lop (object) x) 2)
+(define rg-lop-object (rg-call-lop 5))
+(add-method (rg-lop (fixnum) x) 3)
+(check "NR-1 lambda site after add-method"
+       (list rg-lop-before rg-lop-object (rg-call-lop 5) (rg-call-lop 'a))
+       '((1 1) 2 3 2))

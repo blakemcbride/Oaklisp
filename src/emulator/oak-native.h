@@ -87,9 +87,11 @@ typedef struct {
    known global held last time, its method, and the native function to
    jump to.  Two kinds of site, told apart by y_type:
 
-   - A lambda site (y_type 0): the operation carries its method, whose
-     slot is never written after MAKE-LAMBDA, so a matching operation
-     means the method, its code and its environment still match.
+   - A lambda site (y_type 0): the operation carries its method in its
+     lambda slot, so a hit requires the operation and the method that
+     slot holds now: %INSTALL-METHOD-WITH-ENV writes the slot in place
+     (a new method for OBJECT, or #f when the operation turns generic).
+     A method's code and environment are never written.
 
    - A generic site (y_type is the first argument's type): the method
      depends on that type, and ADD-METHOD can replace it, so a hit
@@ -577,7 +579,11 @@ oak_native_direct_return(unsigned *k)
    as oak_native_call_1 would and jump straight to the cached function;
    on anything else fall through to the ON_FUNCALL that follows every
    use of this.  A site refills when the global holds another
-   operation, or on the witness of the operation's own cache: aimed at
+   operation; a lambda site when the operation's lambda slot no longer
+   holds the cached method (%INSTALL-METHOD-WITH-ENV writes the slot in
+   place: a new method for OBJECT, or #f when the operation turns
+   generic); a generic site on the witness of the operation's own
+   cache: aimed at
    this call's type but disagreeing with the site (a first fill, or a
    method change).  When the cache is aimed elsewhere the site just
    falls through -- so a site whose argument types alternate costs
@@ -603,7 +609,11 @@ oak_native_direct_return(unsigned *k)
 	 oak_native_site_fill((s), _on_v, _on_t);			\
        else if (OAK_LOAD_RELAXED(&(s)->y_type) == INT_TO_REF(0))	\
 	 { if (OAK_LOAD_RELAXED(&(s)->fn) != NULL && !ON_PENDING())	\
-	     ON_SITE_JUMP(s, _on_s1, 0); }				\
+	     { if (OAK_LOAD_RELAXED(&REF_SLOT(_on_v, OPERATION_LAMBDA_OFF)) \
+		   == OAK_LOAD_RELAXED(&(s)->method))			\
+		 ON_SITE_JUMP(s, _on_s1, 0);				\
+	       else							\
+		 oak_native_site_fill((s), _on_v, _on_t); } }		\
        else if (oak_mcache_read(_on_v, _on_t, &_on_cm, &_on_co))	\
 	 { if (_on_t != OAK_LOAD_RELAXED(&(s)->y_type)			\
 	       || _on_cm != OAK_LOAD_RELAXED(&(s)->method))		\

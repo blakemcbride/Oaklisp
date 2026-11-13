@@ -299,8 +299,10 @@ of `oak-native.h`.
 - A call whose operation was just pushed from a global (milestone 5)
   gets a per-call-site cache (`oak_native_site`, `ON_SITE_CALL` in
   `oak-native.h`): operation → method, code, environment, C function,
-  jumped to directly on a hit.  A lambda site needs only the operation
-  compare (the lambda slot is never written); a generic site also
+  jumped to directly on a hit.  A lambda site compares the operation
+  and the method its lambda slot holds (`%INSTALL-METHOD-WITH-ENV`
+  writes that slot in place: a new method for `object`, or `#f` when
+  the operation turns generic); a generic site also
   caches the first argument's type and bp offset, witnessed by the
   operation's own one-entry cache, which `%INSTALL-METHOD-WITH-ENV`
   parks -- so ADD-METHOD needs no epoch, and a site refills only on
