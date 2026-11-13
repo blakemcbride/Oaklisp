@@ -222,6 +222,30 @@
 			 missing
 			 (+ missing 1))))))
        '(1600 0))
+(check "IN-2: a call racing add-method does not keep the old method"
+       ;; A search that read the method alists while add-method changed
+       ;; them filled the cache with the old method after the change:
+       ;; a few trials in 200 kept answering OLD.
+       (let ((stop #f))
+	 (iterate trial ((j 0) (stale 0))
+	   (if (= j 200)
+	       stale
+	       (let* ((op (make operation))
+		      (tt (make type '() (list object)))
+		      (inst (make tt)))
+		 (add-method (op (object) self) 'old)
+		 (set! stop #f)
+		 (let ((a (make-thread
+			   (lambda ()
+			     (iterate loop ()
+			       (unless stop (op inst) (loop)))))))
+		   (thread-sleep 2)
+		   (add-method (op (tt) self) 'new)
+		   (thread-sleep 2)
+		   (set! stop #t)
+		   (thread-join a)
+		   (trial (+ j 1) (if (eq? (op inst) 'new) stale (+ stale 1))))))))
+       0)
 
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))

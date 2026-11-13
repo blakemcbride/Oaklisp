@@ -195,36 +195,55 @@ find_method_type_pair(ref_t op,
 size_t mcache_seq[MCACHE_STRIPES];
 #endif
 
-/* Record a search's result in OP's one-entry cache: method and offset
-   first, then the type, which commits it for readers.  With THREADS
-   only with the stripe's count taken from even to odd; if another
-   fill has it, leave the cache be. */
+/* Record a search's result in OP's one-entry cache, if nothing has
+   changed since the search began (TICKET, from oak_find_method).
+   %INSTALL-METHOD-WITH-ENV parks the cache (type slot 0) before it
+   changes the operation's methods, and when it is done writes a count
+   of the changes there (always a fixnum, different every time); so a
+   search that read the alists during a change finds the slot changed
+   when it would fill, or fills while the change is under way and has
+   its fill parked again when the change ends.  A search that began
+   with the cache parked, or after the change, fills it, which unparks
+   it.  With THREADS the fill takes the stripe's count from the even
+   number the search saw to odd (no fill of the stripe since), and the
+   type slot from what the search saw to Y_TYPE by compare-and-swap:
+   the installer's stores are plain, and one landing between a test and
+   a store would be overwritten.  An older world's installer parks
+   with 0 and writes no count; with it a fill from 0 is let through as
+   it always was. */
 void
-oak_mcache_fill(ref_t op, ref_t y_type, ref_t method, ref_t offset)
+oak_mcache_fill(ref_t op, ref_t y_type, ref_t method, ref_t offset,
+		const oak_mcache_ticket * ticket)
 {
 #ifdef OP_TYPE_METH_CACHE
 #ifdef THREADS
   size_t *seqp = MCACHE_SEQ(op);
-  size_t seq = OAK_ATOMIC_LOAD_REF(seqp);
+  size_t seq = ticket->seq;
+  ref_t *slot = &REF_SLOT(op, OPERATION_CACHE_TYPE_OFF);
+  size_t seen = ticket->slot;
 
   if (!(seq & 1) && OAK_ATOMIC_CAS_SIZE(seqp, &seq, seq + 1))
     {
       OAK_ATOMIC_FENCE_RELEASE();
-      SATB_BARRIER(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF), y_type);
-      OAK_ATOMIC_STORE_REF(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF), y_type);
-      SATB_BARRIER(&REF_SLOT(op, OPERATION_CACHE_METH_OFF), method);
-      OAK_ATOMIC_STORE_REF(&REF_SLOT(op, OPERATION_CACHE_METH_OFF), method);
-      OAK_ATOMIC_STORE_REF(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF_OFF),
-			   offset);
-      OAK_ATOMIC_STORE_REF(seqp, seq + 2);
+      SATB_BARRIER(slot, y_type);
+      if (OAK_ATOMIC_CAS_SIZE(slot, &seen, y_type))
+	{
+	  SATB_BARRIER(&REF_SLOT(op, OPERATION_CACHE_METH_OFF), method);
+	  OAK_ATOMIC_STORE_REF(&REF_SLOT(op, OPERATION_CACHE_METH_OFF), method);
+	  OAK_ATOMIC_STORE_REF(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF_OFF),
+			       offset);
+	}
+      OAK_ATOMIC_STORE_REF(seqp, ticket->seq + 2);
     }
 #else
+  if (REF_SLOT(op, OPERATION_CACHE_TYPE_OFF) != ticket->slot)
+    return;
   SATB_STORE(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF), y_type);
   SATB_STORE(&REF_SLOT(op, OPERATION_CACHE_METH_OFF), method);
   SATB_STORE(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF_OFF), offset);
 #endif
 #else
-  (void)op; (void)y_type; (void)method; (void)offset;
+  (void)op; (void)y_type; (void)method; (void)offset; (void)ticket;
 #endif
 }
 
@@ -238,10 +257,14 @@ oak_mcache_fill(ref_t op, ref_t y_type, ref_t method, ref_t offset)
    bump, empties the cache at every collection that frees or moves
    objects and at every world load.  ADD-METHOD (%INSTALL-METHOD-WITH-
    ENV) changes an operation's methods only after parking its one-entry
-   cache (the type slot set to 0), so a search for an operation found
-   parked flushes the cache first; the fill that follows unparks it.
-   With THREADS an entry is read and written under its own sequence
-   count, as the one-entry caches are. */
+   cache (the type slot set to 0), and leaves it parked (a count in the
+   slot) when done, so a search for an operation found parked flushes
+   the cache first; the fill that follows unparks it.  An entry is
+   stamped with the epoch its search began in, after any flush, not the
+   epoch it is written in: a search that read the alists during a
+   change and wrote after the next search's flush would otherwise leave
+   the old method in the cache.  With THREADS an entry is read and
+   written under its own sequence count, as the one-entry caches are. */
 
 #define GMC_SIZE 4096
 
@@ -304,24 +327,28 @@ gmc_read(ref_t op, ref_t type, ref_t *method, ref_t *meth_type)
 }
 
 static void
-gmc_write(ref_t op, ref_t type, ref_t method, ref_t meth_type)
+gmc_write(ref_t op, ref_t type, ref_t method, ref_t meth_type, size_t epoch)
 {
   gmc_entry *g = &gmc[GMC_INDEX(op, type)];
 #ifdef THREADS
   size_t s = OAK_ATOMIC_LOAD_REF(&g->seq);
 
-  /* Another writer has it: leave the entry be. */
-  if ((s & 1) || !OAK_ATOMIC_CAS_SIZE(&g->seq, &s, s + 1))
+  /* Flushed since the search began: the entry would be stale.  Another
+     writer has it: leave the entry be. */
+  if (epoch != OAK_ATOMIC_LOAD_REF(&gmc_epoch)
+      || (s & 1) || !OAK_ATOMIC_CAS_SIZE(&g->seq, &s, s + 1))
     return;
   OAK_ATOMIC_FENCE_RELEASE();
-  OAK_ATOMIC_STORE_REF(&g->epoch, OAK_ATOMIC_LOAD_REF(&gmc_epoch));
+  OAK_ATOMIC_STORE_REF(&g->epoch, epoch);
   OAK_ATOMIC_STORE_REF(&g->op, op);
   OAK_ATOMIC_STORE_REF(&g->type, type);
   OAK_ATOMIC_STORE_REF(&g->method, method);
   OAK_ATOMIC_STORE_REF(&g->meth_type, meth_type);
   OAK_ATOMIC_STORE_REF(&g->seq, s + 2);
 #else
-  g->epoch = gmc_epoch;
+  if (epoch != gmc_epoch)
+    return;
+  g->epoch = epoch;
   g->op = op;
   g->type = type;
   g->method = method;
@@ -335,16 +362,20 @@ gmc_write(ref_t op, ref_t type, ref_t method, ref_t meth_type)
    every time, and the type it holds keeps hitting there. */
 bool
 oak_find_method(ref_t op, ref_t obj_type, ref_t *method_ptr,
-		ref_t *type_ptr)
+		ref_t *type_ptr, oak_mcache_ticket *ticket)
 {
 #ifdef THREADS
-  ref_t cached = OAK_ATOMIC_LOAD_REF(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF));
+  /* The count first: a fill after this bumps it. */
+  ticket->seq = OAK_ATOMIC_LOAD_REF(MCACHE_SEQ(op));
+  ticket->slot = OAK_ATOMIC_LOAD_REF(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF));
 #else
-  ref_t cached = REF_SLOT(op, OPERATION_CACHE_TYPE_OFF);
+  ticket->slot = REF_SLOT(op, OPERATION_CACHE_TYPE_OFF);
 #endif
 
-  if (cached == INT_TO_REF(0))
-    oak_gmc_flush();		/* parked: methods changed since its last fill */
+  /* Parked (a fixnum, never a type): methods changed since its last
+     fill, or are changing. */
+  if (TAG_IS(ticket->slot, INT_TAG))
+    oak_gmc_flush();
   else if (gmc_read(op, obj_type, method_ptr, type_ptr))
     {
       /* A raw ref from no root: during a mark, logged for the marker
@@ -352,9 +383,14 @@ oak_find_method(ref_t op, ref_t obj_type, ref_t *method_ptr,
       SATB_READ_RAW(*method_ptr);
       return true;
     }
+#ifdef THREADS
+  ticket->epoch = OAK_ATOMIC_LOAD_REF(&gmc_epoch);
+#else
+  ticket->epoch = gmc_epoch;
+#endif
   find_method_type_pair(op, obj_type, method_ptr, type_ptr);
   if (*method_ptr != e_nil)
-    gmc_write(op, obj_type, *method_ptr, *type_ptr);
+    gmc_write(op, obj_type, *method_ptr, *type_ptr, ticket->epoch);
   return false;
 }
 
@@ -366,13 +402,12 @@ void
 oak_find_super_method(ref_t op, ref_t type, ref_t *method_ptr,
 		      ref_t *type_ptr)
 {
-  bool parked = OAK_LOAD_RELAXED(&REF_SLOT(op, OPERATION_CACHE_TYPE_OFF))
-    == INT_TO_REF(0);
+  oak_mcache_ticket ticket;
+  bool cached = oak_find_method(op, type, method_ptr, type_ptr, &ticket);
 
-  oak_find_method(op, type, method_ptr, type_ptr);
-  if (parked && *method_ptr != e_nil)
+  if (!cached && TAG_IS(ticket.slot, INT_TAG) && *method_ptr != e_nil)
     oak_mcache_fill(op, type, *method_ptr,
-		    lookup_bp_offset(type, *type_ptr));
+		    lookup_bp_offset(type, *type_ptr), &ticket);
 }
 
 /* For natively compiled code (oak-native.h): find the method as
@@ -382,13 +417,14 @@ oak_native_find_method(ref_t op, ref_t y_type, ref_t *offset)
 {
   /* Left alone when there is no method. */
   ref_t method = e_nil, meth_type;
-  bool cached = oak_find_method(op, y_type, &method, &meth_type);
+  oak_mcache_ticket ticket;
+  bool cached = oak_find_method(op, y_type, &method, &meth_type, &ticket);
 
   if (method == e_nil)
     return e_nil;
   *offset = lookup_bp_offset(y_type, meth_type);
   if (!cached)
-    oak_mcache_fill(op, y_type, method, *offset);
+    oak_mcache_fill(op, y_type, method, *offset, &ticket);
   return method;
 }
 

@@ -100,12 +100,30 @@ lookup_bp_offset(ref_t y_type, ref_t meth_type)
 extern void find_method_type_pair(ref_t op, ref_t obj_type,
 				  ref_t * method_ptr, ref_t * type_ptr);
 
+/* What a search for an operation's method saw as it began
+   (oak_find_method), which a fill with its result must still find to
+   commit (oak_mcache_fill): the one-entry cache's type slot, its
+   stripe's sequence count, and the global cache's epoch.  A search
+   that read the method alists while %INSTALL-METHOD-WITH-ENV was
+   changing them would otherwise fill the caches with the old method
+   after the change finished, for good (dispatch.c). */
+typedef struct
+{
+  ref_t slot;
+#ifdef THREADS
+  size_t seq;
+#endif
+  size_t epoch;
+} oak_mcache_ticket;
+
 /* find_method_type_pair through the global method cache (dispatch.c),
    which every search on a miss of an operation's own cache goes
    through; oak_gmc_flush empties it, as every collection that frees or
-   moves objects and every world load must. */
+   moves objects and every world load must.  *TICKET is for the fill
+   that follows. */
 extern bool oak_find_method(ref_t op, ref_t obj_type,
-			    ref_t * method_ptr, ref_t * type_ptr);
+			    ref_t * method_ptr, ref_t * type_ptr,
+			    oak_mcache_ticket * ticket);
 extern void oak_gmc_flush(void);
 extern void oak_find_super_method(ref_t op, ref_t type,
 				  ref_t * method_ptr, ref_t * type_ptr);
@@ -119,7 +137,8 @@ extern void oak_find_super_method(ref_t op, ref_t type,
    offset before the type).  oak_mcache_read is the read: true with
    *METHOD and *OFFSET when the cache is aimed at Y_TYPE, consistently;
    oak_mcache_fill records a search's result, leaving the cache alone
-   when another fill has it. */
+   when another fill has it or has had it since the search began, or
+   when the type slot has changed since then. */
 #ifdef THREADS
 #include "oak-atomic.h"
 #define MCACHE_STRIPES 1024
@@ -153,7 +172,7 @@ oak_mcache_read(ref_t op, ref_t y_type, ref_t * method, ref_t * offset)
 }
 
 extern void oak_mcache_fill(ref_t op, ref_t y_type, ref_t method,
-			    ref_t offset);
+			    ref_t offset, const oak_mcache_ticket * ticket);
 
 /* For natively compiled code (oak-native.h): the method as FUNCALL
    finds it, filling the cache; e_nil when there is none. */

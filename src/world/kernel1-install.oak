@@ -29,6 +29,16 @@
 ;;; Initialized to #f here; set to a real mutex in multiproc.oak.
 (define *add-method-mutex* #f)
 
+;;; How many method changes have finished.  A change parks the
+;;; operation's method cache (its type slot set to 0) before it touches
+;;; the method alists, and when done writes this count, bumped, into
+;;; the slot: a fixnum, never a type, so the cache stays parked, and a
+;;; different one every time, so a method search that read the alists
+;;; during the change cannot fill the cache afterwards (the emulator's
+;;; fill commits only if the slot still holds what the search saw as it
+;;; began; dispatch.c).  Under *ADD-METHOD-MUTEX*.
+(define %method-changes 0)
+
 (set! %install-method-with-env (%allocate operation %simple-operation-length))
 (set! ((%slot 1) %install-method-with-env) 0)
 
@@ -70,7 +80,10 @@
 		  (if the-ass
 		      (set! (cdr the-ass) the-method)
 		      (set! operation-method-alist
-			   (cons (cons op the-method) operation-method-alist)))))))
+			   (cons (cons op the-method) operation-method-alist))))
+	   ;; Done: parked with a new count.
+	   (set! %method-changes (+ %method-changes 1))
+	   (set! ((%slot 2) op) %method-changes))))
   (if *add-method-mutex* (release-mutex *add-method-mutex*))
   op)
 

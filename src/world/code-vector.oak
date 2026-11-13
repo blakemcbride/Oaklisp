@@ -170,7 +170,10 @@
 			    (set! (cdr the-ass) the-method)
 			    (set! operation-method-alist
 				 (cons (cons op the-method)
-				       operation-method-alist))))))
+				       operation-method-alist))))
+		      ;; Done: parked with a new count (kernel1-install.oak).
+		      (set! %method-changes (+ %method-changes 1))
+		      (set! ((%slot 2) op) %method-changes)))
 	       (if *add-method-mutex* (release-mutex *add-method-mutex*))
 	       op))))))
 

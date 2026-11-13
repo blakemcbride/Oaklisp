@@ -1865,9 +1865,11 @@ loop(ref_t initial_tos)
 #endif
 		      /* Search the type hierarchy. */
 		      ref_t meth_type, offset = INT_TO_REF(0);
+		      oak_mcache_ticket ticket;
 		      bool gmc_hit =
 			oak_find_method(x, y_type,
-					&e_current_method, &meth_type);
+					&e_current_method, &meth_type,
+					&ticket);
 
 		      if (e_current_method == e_nil)
 			{
@@ -1891,7 +1893,8 @@ loop(ref_t initial_tos)
 		      /* Cache the results of this search (dispatch.c),
 			 unless the global cache had them. */
 		      if (!gmc_hit)
-			oak_mcache_fill(x, y_type, e_current_method, offset);
+			oak_mcache_fill(x, y_type, e_current_method, offset,
+					&ticket);
 #else
 		      (void)gmc_hit;
 #endif
