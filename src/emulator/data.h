@@ -418,7 +418,7 @@ if ((highcrap != 0x0) && (highcrap != 0x7)) {code;} }
    the interpreter and in generated C alike. */
 #define wp_to_ref(r)					\
   ( (size_t)REF_TO_INT(r) >= (size_t) wp_index ?	\
-   e_nil : satb_weak_read(wp_table[1+(size_t)REF_TO_INT((r))]) )
+   e_nil : satb_weak_read((r), wp_table[1+(size_t)REF_TO_INT((r))]) )
 
 
 /* This is used to allocate some storage.  It calls gc when necessary. */
@@ -535,20 +535,23 @@ extern void ms_verify_log_alloc(ref_t *p, int path, size_t words);
 #define SATB_STORE(addr, v) (*(addr) = (v))
 #endif
 
-/* A value read through a weak pointer (wp_to_ref): logged during a
+/* V, read through the weak pointer WP (wp_to_ref): logged during a
    concurrent mark (gc-ms.h, SATB_READ_WEAK), since an object the
    snapshot held only weakly is otherwise invisible to the mark once
-   it is stored into a black object; and while the table is being
-   cleared after a mark, nil unless its object survived (the clearing
-   runs with the mutators going on). */
+   it is stored into a black object; and from the mark's termination
+   to the end of the table's clearing (the weak-read window, gc-ms.h),
+   read again by ms_weak_read_window, which keeps the termination from
+   ending with an object handed out and not marked, and answers nil
+   for one the mark did not reach once it is over. */
 static inline ref_t
-satb_weak_read(ref_t v)
+satb_weak_read(ref_t wp, ref_t v)
 {
   SATB_READ_WEAK(v);
-#ifdef USE_MARK_SWEEP
-  if (OAK_UNLIKELY(OAK_LOAD_RELAXED(&gc_weak_clearing)) && (v & PTR_MASK)
-      && !ms_weak_alive(v))
-    return e_nil;
+#if defined(USE_MARK_SWEEP) && defined(THREADS)
+  if (OAK_UNLIKELY(OAK_LOAD_RELAXED(&gc_weak_window)))
+    return ms_weak_read_window(wp);
+#else
+  (void)wp;
 #endif
   return v;
 }

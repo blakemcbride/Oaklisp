@@ -663,6 +663,23 @@ so the holder was traced after that round began -- it was found from
 an entry drained in that round, which marked something new.  Not
 quiet after all.
 
+That argument covers stores, not reads through a weak pointer: an
+object the snapshot held only weakly, read after the reading thread's
+flush in the quiet round (or after the barrier went off), was logged
+in a buffer nobody drains, and the reader could keep it, unmarked,
+until the sweep reused its words.  So the termination opens the
+*weak-read window* before its first round (`gc_weak_window`, gc-ms.h)
+and keeps it open until the weak table is cleared.  In the window a
+read of a weak pointer goes through `ms_weak_read_window`, which
+reads the entry again under `ms_weak_lock`: an object the mark has
+not reached goes on a list (`ms_weak_grey`) while the mark is not
+final, and reads as nil once it is.  A quiet round ends the mark only
+if that list is empty (`ms_weak_take_grey`, under the same lock,
+declares the mark final then); otherwise the GC thread marks and
+traces what is on it and runs another round.  (Kept objects read this
+way were swept while held about one run in two;
+`tests/weak-read.oak`.)
+
 With `OAK_GC_VERIFY` the GC thread now stops the world once, retires
 every TLAB, marks the heap again from the roots as they are, and
 reports what the concurrent mark missed ("Verify mode").
@@ -677,14 +694,14 @@ reports what the concurrent mark missed ("Verify mode").
 3. Under `alloc_lock`: sets the budget and prepares the lazy sweep
    (clears the free lists and the free bits)
 4. Clears the weak pointer table under `wp_lock` (`ms_post_gc_wp`),
-   with `gc_weak_clearing` set: an entry is cleared unless its object
-   is alive by the marks (`ms_weak_alive`: outside the heap,
+   the weak-read window still open: an entry is cleared unless its
+   object is alive by the marks (`ms_weak_alive`: outside the heap,
    allocated since the snapshot -- above its region's `sweep_top`,
    born black or implicitly live and not necessarily marked -- or
    marked).  A mutator reading a weak pointer meanwhile makes the
-   same test itself (`satb_weak_read`, data.h, on
-   `gc_weak_clearing`), so an object the clearing has not reached yet
-   is never resurrected; the phase is still the mark's, so what is
+   same test itself (`ms_weak_read_window`, the mark being final), so
+   an object the clearing has not reached yet is never resurrected;
+   the window closes when the clearing is done.  The phase is still the mark's, so what is
    allocated meanwhile is born black (`MS_BORN_BLACK`) and a weak
    pointer made to it survives.  The sweep has not started: no word
    of an object the mark did not reach is handed out again until the
@@ -904,8 +921,11 @@ threads without a mutex by design (threads-stress), which the
 machine's word-sized accesses serve.
 
 **Reads outside the roots.**  A value read through a weak pointer
-goes through `wp_to_ref`, which logs it during a mark and answers
-nil while the table is being cleared.  A cache of raw refs that no
+goes through `wp_to_ref`, which logs it during a mark, and from the
+termination rounds to the end of the table's clearing reads it again
+in the weak-read window (Phase 4): put on a list the termination must
+mark before it may end, or nil once the mark is final and its object
+unmarked.  A cache of raw refs that no
 root covers (the global method cache, a native call site) logs what a
 hit yields (`SATB_READ_RAW`) and is flushed as a mark begins and when
 a world is loaded; a new one does the same, or holds a ref some root
@@ -1178,7 +1198,10 @@ is clean on it in every mode.  The same test then runs
 `weak-young.oak`: weak pointers to objects made during a mark and
 held only by an old object, which the remark pause of the time,
 clearing every unmarked entry, lost (the objects were implicitly live, above their
-regions' `sweep_top`, and unmarked), one run in three.
+regions' `sweep_top`, and unmarked), one run in three; and, six times
+each, `weak-reuse.oak` (dead objects' entries cleared while another
+thread allocates, Phase 5) and `weak-read.oak` (objects read through
+weak pointers as a mark ends and kept, Phase 4).
 
 Measured 2026-11-04, with the region heap, the GC thread, the
 handshakes of Phase 5 and the parallel marking of Phase 6

@@ -404,12 +404,21 @@ void ms_prepare_lazy_sweep(void);
 /* Start the sweep. */
 void ms_start_lazy_sweep(void);
 
-/* After a mark, while the weak pointer table is being cleared (with
-   threads, after the remark pause, the sweep going on meanwhile): a
-   read of a weak pointer tests its object itself, ms_weak_alive, by
-   the marks, which stand until the next cycle clears them. */
-extern int gc_weak_clearing;
+/* Whether a weakly held object survived the mark whose marks stand. */
 bool ms_weak_alive(ref_t ref);
+
+#ifdef THREADS
+/* The weak-read window (GC.md, "Phase 5"): from the start of a mark's
+   termination rounds to the end of the weak table's clearing, a read
+   of a weak pointer takes ms_weak_read_window, which re-reads the
+   entry under the window's lock: before the mark is final, an object
+   the mark has not reached goes on a list the termination must drain
+   (the per-thread barrier buffers are not drained after a thread's
+   last flush), and once it is final such an object reads as nil. */
+extern int gc_weak_window;
+ref_t ms_weak_read_window(ref_t wp);
+void ms_weak_init(void);
+#endif
 
 /* Sweep one block (up to SWEEP_BLOCK_SIZE words) from the sweep cursor.
    Returns true if a block was swept (free lists may now have entries),

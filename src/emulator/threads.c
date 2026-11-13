@@ -123,6 +123,9 @@ oak_threads_system_init(void)
       oak_mutex_init(&park_init_lock);
     }
 #endif
+#ifdef USE_MARK_SWEEP
+    ms_weak_init();
+#endif
 }
 
 /* Thread 0: the mutexes, the thread-local key and index, the slot,

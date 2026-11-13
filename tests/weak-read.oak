@@ -1,0 +1,42 @@
+;;; An object object-unhash hands out must stay what it was while it
+;;; is held.  The concurrent collector's termination rounds drain the
+;;; threads' barrier buffers, where a value read through a weak pointer
+;;; during a mark is logged; one read after the thread's flush in the
+;;; last round, or after the barrier went off, was in no buffer anyone
+;;; drained, so an object the snapshot held only weakly was handed
+;;; out, left unmarked and swept while held (its handle then answered
+;;; something else in about half the runs; using it segfaulted).  Here
+;;; lists are hashed, churned past, unhashed and kept, and each kept
+;;; one's handle must still answer it.  Without threads the mark stops
+;;; the world and this cannot happen.
+
+(define (churn n)
+  (let loop ((i 0))
+    (if (< i n) (block (make-string 30) (loop (+ i 1))))))
+
+(define lost 0)
+(define kept '())
+(define nkept 0)
+
+(define (check-kept)
+  (dolist (e kept)
+    (if (not (eq? (object-unhash (car e)) (cdr e)))
+	(set! lost (+ lost 1))))
+  (set! kept '())
+  (set! nkept 0))
+
+(define hs (make simple-vector 100))
+
+(dotimes (round 300)
+  (dotimes (i 100)
+    (set! (nth hs i) (object-hash (list 'w i (+ i 1000)))))
+  (churn 300)
+  (dotimes (i 100)
+    (let ((x (object-unhash (nth hs i))))
+      (when x
+	(set! kept (cons (cons (nth hs i) x) kept))
+	(set! nkept (+ nkept 1)))))
+  (churn 300)
+  (if (> nkept 3000) (check-kept)))
+(check-kept)
+(format #t "~A weak-read: ~D lost~%" (if (= lost 0) "PASS" "FAIL") lost)

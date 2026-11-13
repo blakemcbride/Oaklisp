@@ -110,9 +110,11 @@ Global shared state:
       ms_helper_workers[]              per parked mutator helping, each
                                        used by its one thread, in a run it
                                        joined under ms_work_lock
-    wp_table[]                      Cleared after a mark under wp_lock,
-                                       readers testing liveness meanwhile
-                                       (gc_weak_clearing, ms_weak_alive)
+    wp_table[]                      Cleared after a mark under wp_lock;
+                                       from the termination to the end of
+                                       the clearing readers re-read entries
+                                       under ms_weak_lock (gc_weak_window,
+                                       ms_weak_read_window)
     new_space, free_point           The dump compaction's destination
                                        (gc.c), with the world stopped
 

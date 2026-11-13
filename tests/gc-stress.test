@@ -66,8 +66,9 @@ else
   echo "weak-young: FAIL"; tail -3 weak-young.out; status=1
 fi
 # Weak pointers to dead objects, cleared while another thread
-# allocates (weak-reuse.oak), a few times over: the race it checks
-# came about once in six runs.
+# allocates (weak-reuse.oak), and objects read through weak pointers
+# as a mark ends, kept (weak-read.oak), a few times over: the races
+# they check came about once in six runs and once in two.
 for i in 1 2 3 4 5 6; do
   limit 300 "$OAKLISP" --batch --size-heap 64 --world "$OAKWORLD" -- \
     --locale system-locale --pthreads 2 --load "$testdir/weak-reuse" --exit > weak-reuse.out 2>&1
@@ -75,6 +76,13 @@ for i in 1 2 3 4 5 6; do
     echo "weak-reuse $i: pass"
   else
     echo "weak-reuse $i: FAIL"; tail -3 weak-reuse.out; status=1
+  fi
+  limit 300 "$OAKLISP" --batch --size-heap 64 --world "$OAKWORLD" -- \
+    --locale system-locale --load "$testdir/weak-read" --exit > weak-read.out 2>&1
+  if grep -q '^PASS weak-read' weak-read.out; then
+    echo "weak-read $i: pass"
+  else
+    echo "weak-read $i: FAIL"; tail -3 weak-read.out; status=1
   fi
 done
 exit $status

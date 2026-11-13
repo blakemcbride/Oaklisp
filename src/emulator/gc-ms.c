@@ -1459,7 +1459,9 @@ satb_log_value(ref_t v)
 /* ------------------------------------------------------------------ */
 
 int gc_phase = GC_PHASE_IDLE;
-int gc_weak_clearing = 0;
+#ifdef THREADS
+int gc_weak_window = 0;
+#endif
 
 #ifdef THREADS
 /*
@@ -3323,10 +3325,109 @@ ms_weak_alive(ref_t ref)
     return BM_TEST(r->mark, BM_IDX(r, p)) != 0;
 }
 
+#ifdef THREADS
+/* The weak-read window (gc-ms.h): from the first termination round of
+   a mark to the end of the weak table's clearing, a read of a weak
+   pointer comes here.  A value read through a weak pointer during the
+   mark is logged in the reading thread's barrier buffer, and the
+   termination rounds drain the buffers; but one read after the
+   thread's flush in the last round, or after the barrier went off,
+   was in no buffer anyone drained, so an object the snapshot held
+   only weakly could be handed out, left unmarked and swept while the
+   reader held it.  In the window the entry is read again here, under
+   ms_weak_lock: until the mark is final, an object the mark has not
+   reached goes on ms_weak_grey, which the termination marks and
+   traces before it may end (ms_weak_take_grey decides that under the
+   same lock); once final, the marks are complete, and such an object
+   reads as nil -- its entry is about to be cleared.  ms_weak_final
+   is reset as the next cycle begins, before its marks are cleared: a
+   reader that saw the window open and gets here late finds the entry
+   cleared or its object live, and puts a live object on the list at
+   worst, marked by the next termination. */
+static oak_mutex_t ms_weak_lock = OAK_MUTEX_INITIALIZER;
+static bool ms_weak_final;		/* the mark is over; under the lock */
+static ref_t *ms_weak_grey;		/* read, not yet marked; under the lock */
+static size_t ms_weak_grey_count, ms_weak_grey_size;
+
+void
+ms_weak_init(void)
+{
+#ifdef OAK_NEEDS_DYNAMIC_MUTEX_INIT
+    oak_mutex_init(&ms_weak_lock);
+#endif
+}
+
+ref_t
+ms_weak_read_window(ref_t wp)
+{
+    size_t i = (size_t)REF_TO_INT(wp);
+    ref_t v;
+
+    oak_mutex_lock(&ms_weak_lock);
+    v = i < (size_t)OAK_LOAD_RELAXED(&wp_index)
+	? OAK_LOAD_RELAXED(&wp_table[1 + i]) : e_nil;
+    if ((v & PTR_MASK) && !ms_weak_alive(v)) {
+	if (ms_weak_final)
+	    v = e_nil;
+	else {
+	    if (ms_weak_grey_count == ms_weak_grey_size) {
+		size_t n = ms_weak_grey_size ? 2 * ms_weak_grey_size : 64;
+		ref_t *g = (ref_t *)realloc(ms_weak_grey, n * sizeof(ref_t));
+
+		if (g == NULL) {
+		    fprintf(stderr, "Fatal error: out of memory for weak reads.\n");
+		    exit(EXIT_FAILURE);
+		}
+		ms_weak_grey = g;
+		ms_weak_grey_size = n;
+	    }
+	    ms_weak_grey[ms_weak_grey_count++] = v;
+	}
+    }
+    oak_mutex_unlock(&ms_weak_lock);
+    return v;
+}
+
+/* At the end of a quiet termination round: mark what the readers put
+   on the list and answer true (another round is due), or with the list
+   empty declare the mark final and answer false. */
+static bool
+ms_weak_take_grey(void)
+{
+    ref_t *g;
+    size_t n;
+
+    oak_mutex_lock(&ms_weak_lock);
+    n = ms_weak_grey_count;
+    if (n == 0) {
+	ms_weak_final = true;
+	oak_mutex_unlock(&ms_weak_lock);
+	return false;
+    }
+    g = ms_weak_grey;
+    ms_weak_grey = NULL;
+    ms_weak_grey_count = ms_weak_grey_size = 0;
+    oak_mutex_unlock(&ms_weak_lock);
+    for (size_t i = 0; i < n; i++)
+	ms_worker0_sink(0, g[i]);
+    free(g);
+    return true;
+}
+
+/* A new cycle, before its marks are cleared. */
+static void
+ms_weak_new_cycle(void)
+{
+    oak_mutex_lock(&ms_weak_lock);
+    ms_weak_final = false;
+    oak_mutex_unlock(&ms_weak_lock);
+}
+#endif /* THREADS */
+
 /* The weak pointer table after a mark: entries whose objects did not
    survive are cleared.  With threads this runs after the remark, the
    mutators going on (a read of an entry not yet cleared tests the
-   mark bit itself, ms_weak_read) and new weak pointers being made
+   mark bit itself, ms_weak_read_window) and new weak pointers being made
    under wp_lock, which is held throughout. */
 static unsigned long
 ms_post_gc_wp(void)
@@ -3417,6 +3518,9 @@ ms_run_cycle(const char *reason, size_t amount)
 	fflush(stderr);
     }
 
+#ifdef THREADS
+    ms_weak_new_cycle();
+#endif
     ms_clear_marks();
 #if !defined(THREADS) || defined(OAK_GC_VERIFY)
     mark_stack_init();
@@ -3489,15 +3593,23 @@ ms_run_cycle(const char *reason, size_t amount)
     ms_work_put_spatic();
     ms_trace_parallel();
 
-    /* === Termination: rounds of flushes until one marks nothing. === */
+    /* === Termination: rounds of flushes until one marks nothing and
+       no weak read is waiting to be marked (the weak-read window opens
+       first: from here on a read of a weak pointer goes through
+       ms_weak_read_window, and the window stays open until the weak
+       table is cleared). === */
+    SHARED_SET(gc_weak_window, 1);
     for (;;) {
 	unsigned long before = mark_stack_pushes;
 
 	ms_handshake_round("flush");
 	rounds++;
 	ms_trace_parallel();
-	if (mark_stack_pushes == before)
+	if (mark_stack_pushes != before)
+	    continue;
+	if (!ms_weak_take_grey())
 	    break;
+	ms_trace_parallel();
     }
     if (trace_gc > 1) {
 	fprintf(stderr, " done in %u rounds.", rounds);
@@ -3593,7 +3705,7 @@ ms_run_cycle(const char *reason, size_t amount)
        judged by the new marks and kept, pointing into another
        object.)  The mutators go on meanwhile, from the regions'
        virgin tails or by waiting for this cycle's end; a read of a
-       weak pointer tests the mark bit (satb_weak_read, data.h), and
+       weak pointer tests the mark bit (ms_weak_read_window), and
        born black stays on, the phase being still the mark's. */
     oak_mutex_lock(&alloc_lock);
 #endif
@@ -3611,8 +3723,8 @@ ms_run_cycle(const char *reason, size_t amount)
 #ifdef THREADS
     oak_mutex_unlock(&alloc_lock);
 
-    /* --- Weak pointers, concurrently, before the sweep --- */
-    SHARED_SET(gc_weak_clearing, 1);
+    /* --- Weak pointers, concurrently, before the sweep (the
+       weak-read window still open, the mark final) --- */
     if (trace_gc > 1)
 	fprintf(stderr, "; Scanning weak pointer table...");
     {
@@ -3621,7 +3733,7 @@ ms_run_cycle(const char *reason, size_t amount)
 	    fprintf(stderr, " %lu entr%s discarded.\n",
 		    wp_count, wp_count != 1 ? "ies" : "y");
     }
-    SHARED_SET(gc_weak_clearing, 0);
+    SHARED_SET(gc_weak_window, 0);
 
     oak_mutex_lock(&alloc_lock);
     ms_start_lazy_sweep();
