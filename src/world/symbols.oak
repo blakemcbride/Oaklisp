@@ -38,8 +38,12 @@
 	  (lambda ()
 	    (cond ((present? symbol-table self) => cdr)
 		  (else
-		   (set! (present? symbol-table self)
-			 (make symbol self)))))))
+		   ;; A copy: the caller's string can change afterwards,
+		   ;; and the symbol's name and the table's key with it
+		   ;; (LIB-1).
+		   (let ((name (copy self)))
+		     (set! (present? symbol-table name)
+			   (make symbol name))))))))
 
 (add-method (intern (symbol print-name) self)
   (if (%guard *symbol-table-mutex*

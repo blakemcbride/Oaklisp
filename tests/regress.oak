@@ -153,3 +153,13 @@
 	 (list (rg-caught (lambda () (force q)))
 	       (rg-caught (lambda () (force q)))))
        '(caught caught))
+
+;;; LIB-1: INTERN names the symbol with a copy of the string, which the
+;;; caller may change afterwards.
+(check "LIB-1 intern copies its string"
+       (let* ((s (copy "rg-lib1-name"))
+	      (sym (intern s)))
+	 (set! (nth s 0) #\q)
+	 (list (eq? sym (intern "rg-lib1-name"))
+	       (eq? sym (intern "qg-lib1-name"))))
+       '(#t #f))
