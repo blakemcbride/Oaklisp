@@ -22,3 +22,26 @@ if test -f native.so; then
 else
   echo "no native module built (no C compiler or dlopen?)"
 fi
+
+# BC-4: a pair or string folded from a DEFINE-CONSTANT of another file,
+# loaded while this one compiles, is the global's object, not a copy
+# printed into the object file.
+cat > rg-const-a.oak <<'EOT'
+(define-constant *rg-marker* (list 'marker))
+(define-constant *rg-name* "marker")
+(define (rg-get-marker) *rg-marker*)
+(define (rg-get-name) *rg-name*)
+EOT
+cat > rg-const-b.oak <<'EOT'
+(define (rg-marked? x) (eq? x *rg-marker*))
+(define (rg-named? x) (eq? x *rg-name*))
+EOT
+oak -- --compile rg-const-a --load rg-const-a --compile rg-const-b --exit >const.log 2>&1 \
+  || fail "compile the constant files"
+out=$(oak -- --load rg-const-a.oa --load rg-const-b.oa \
+  --eval "(print (list (rg-marked? (rg-get-marker)) (rg-named? (rg-get-name))) standard-output)" \
+  --exit 2>&1)
+case $out in
+  *'(#T #T)'*) echo "PASS BC-4 define-constant pair and string folded across files";;
+  *) echo "$out" | tail -3; fail "BC-4 define-constant pair and string folded across files";;
+esac

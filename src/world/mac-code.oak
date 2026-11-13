@@ -258,15 +258,21 @@ variable.  Use DEFINE-LOCAL-SYNTAX to macroexpand it here too.~%"
 	      `(load-imm ,value ,name)
 	      `(load-imm ,value))))
 
+  ;; In a file, a constant is written into the object, and loading it
+  ;; makes a new one: fine for immutable values and for literals, but a
+  ;; pair or string folded from a DEFINE-CONSTANT (or computed from
+  ;; one) has an origin, and is loaded from there, so that the code
+  ;; holds the object the global does (BC-4), as it does for anything
+  ;; the object file cannot hold.
   (add-method (gen-code (ast-constant-node value name origin) self cont)
     (cond ((or (not #*compiling-a-file?)
 	       (eq? value #t)
 	       (null? value)
 	       (number? value)
 	       (symbol? value)
-	       (string? value)
 	       (char? value)
-	       (pair? value))
+	       (and (or (string? value) (pair? value))
+		    (eq? origin nichevo)))
 	   (list* (how-to-load value name)
 		  (primitive-continuation self cont)))
 	  ((eq? origin nichevo)
