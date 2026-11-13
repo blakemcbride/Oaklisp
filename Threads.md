@@ -357,7 +357,8 @@ another OS thread still releases its own lock.  Only
 directly: their sections are plain stores.  The guards:
 `*symbol-table-mutex*` (`intern`, `gensym` in symbols.oak),
 `*add-method-mutex*` (the part of `%install-method-with-env` in
-kernel1-install.oak that mutates `operation-method-alist`),
+kernel1-install.oak, and in code-vector.oak's redefinition of it,
+that mutates `operation-method-alist`),
 `*expression-table-mutex*` (anonymous.oak),
 `*stream-primitive-mutex*` (streams.oak), `*locale-mutex*` (the
 setters in locales.oak), `*fluid-table-mutex*` (fluid.oak),
@@ -447,7 +448,7 @@ safe (ThreadUpdate.md Phase 3):
 | Error handlers | error2.oak | a fluid, so per process |
 | Method cache | dispatch.c, loop.c | striped seqlock; `OP_METH_ALIST_MTF` off |
 | Global method cache | dispatch.c | a seqlock per entry; an epoch, bumped by CAS, flushes it at every collection, world load and parked lookup |
-| Operation-method alists, bp alists | kernel1-install.oak | `%install-method-with-env` under `*add-method-mutex*`; readers walk lists that only grow at the head or have a cdr replaced |
+| Operation-method alists, bp alists | kernel1-install.oak, code-vector.oak | `%install-method-with-env` under `*add-method-mutex*`; readers walk lists that only grow at the head or have a cdr replaced |
 | Mixed-type cache | mix-types.oak | `*mix-types-mutex*` around the walk and the insert; the type is made outside it |
 | Expression table, fancy accessors | anonymous.oak | `*expression-table-mutex*` (reentrant: evaluation inside can print) |
 | Stream-primitive cache | streams.oak | `*stream-primitive-mutex*` |

@@ -196,6 +196,32 @@
 	       (loop (+ i 1)))
 	     'started))
        'started)
+(check "IN-1: add-method on one type from four threads at once"
+       ;; code-vector.oak's %install-method-with-env took no mutex:
+       ;; about one method in ten was lost.
+       (let* ((tt (make type '() (list object)))
+	      (inst (make tt))
+	      (worker (lambda (k)
+			(lambda ()
+			  (iterate loop ((i 0) (ops '()))
+			    (if (= i 400)
+				ops
+				(let ((op (make operation)))
+				  (add-method (op (tt) self) k)
+				  (loop (+ i 1) (cons op ops))))))))
+	      (ops (apply append
+			  (map thread-join
+			       (map (lambda (k) (make-thread (worker k)))
+				    '(1 2 3 4))))))
+	 (iterate loop ((l ops) (missing 0))
+	   (if (null? l)
+	       (list (length ops) missing)
+	       (loop (cdr l)
+		     (if (catch-errors (general-error (lambda (e) #f))
+			   ((car l) inst) #t)
+			 missing
+			 (+ missing 1))))))
+       '(1600 0))
 
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))
