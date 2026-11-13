@@ -1,0 +1,37 @@
+;;; Weak pointers to dead objects must be cleared even while another
+;;; thread allocates through the end of the cycle.  The concurrent
+;;; collector once cleared the weak table while its sweep was already
+;;; handing the freed memory out again: a new object (born black) on a
+;;; dead object's words made the clearing keep the dead one's entry,
+;;; and object-unhash then answered a pointer into another object (a
+;;; run in six or so had survivors, and touching them segfaulted).
+;;; Without threads the mark stops the world and the thread is not
+;;; made.
+
+(define (churn n)
+  (let loop ((i 0))
+    (if (< i n) (block (make-string 30) (loop (+ i 1))))))
+
+(define stop #f)
+(define bg (and (%threads-enabled?)
+		(make-thread (lambda ()
+			       (let loop () (churn 1000) (if (not stop) (loop)))))))
+(define n 40000)
+(define hs (make simple-vector n))
+(define survivors 0)
+
+(dotimes (round 15)
+  (dotimes (i n)
+    (set! (nth hs i) (object-hash (list 'w i (+ i 1000)))))
+  ;; Two: a %GC during a running cycle waits for that one, whose
+  ;; snapshot may hold the lists still.
+  (%gc)
+  (%gc)
+  (dotimes (i n)
+    (let ((x (object-unhash (nth hs i))))
+      (when x
+	(set! survivors (+ survivors 1))
+	(get-type x)))))
+(set! stop #t)
+(if bg (thread-join bg))
+(format #t "~A weak-reuse: ~D survivors~%" (if (= survivors 0) "PASS" "FAIL") survivors)

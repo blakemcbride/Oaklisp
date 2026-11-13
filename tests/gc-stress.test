@@ -65,4 +65,16 @@ if grep -q '^PASS weak-young' weak-young.out; then
 else
   echo "weak-young: FAIL"; tail -3 weak-young.out; status=1
 fi
+# Weak pointers to dead objects, cleared while another thread
+# allocates (weak-reuse.oak), a few times over: the race it checks
+# came about once in six runs.
+for i in 1 2 3 4 5 6; do
+  limit 300 "$OAKLISP" --batch --size-heap 64 --world "$OAKWORLD" -- \
+    --locale system-locale --pthreads 2 --load "$testdir/weak-reuse" --exit > weak-reuse.out 2>&1
+  if grep -q '^PASS weak-reuse' weak-reuse.out; then
+    echo "weak-reuse $i: pass"
+  else
+    echo "weak-reuse $i: FAIL"; tail -3 weak-reuse.out; status=1
+  fi
+done
 exit $status

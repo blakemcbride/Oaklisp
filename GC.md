@@ -674,27 +674,32 @@ reports what the concurrent mark missed ("Verify mode").
    at the thread's first append of the next cycle (`satb_fresh`);
    they refer to marked objects anyway
 2. Counts what was allocated during the mark (Pacing)
-3. Under `alloc_lock`: sets the budget, prepares the lazy sweep
-   (clears the free lists and the free bits), sets
-   `gc_weak_clearing`, starts the sweep and sets `gc_phase` idle
-4. Clears the weak pointer table under `wp_lock` (`ms_post_gc_wp`):
-   an entry is cleared unless its object is alive by the marks
-   (`ms_weak_alive`: outside the heap, allocated since the snapshot
-   -- above its region's `sweep_top`, born black or implicitly live
-   and not necessarily marked -- or marked).  A mutator reading a
-   weak pointer meanwhile makes the same test itself
-   (`satb_weak_read`, data.h, on `gc_weak_clearing`), so an object
-   the clearing has not reached yet is never resurrected, and an
-   object allocated from a free entry meanwhile is born black
-   (`MS_BORN_BLACK`), so a weak pointer made to it survives; then the
-   flag is cleared.  The sweep goes on throughout: it leaves the
-   mark bits alone (the next cycle clears them all), and resets no
-   region while the clearing lasts (a reset moves `sweep_top`)
-5. Sweeps enough blocks (the lock taken a block at a time) for the
+3. Under `alloc_lock`: sets the budget and prepares the lazy sweep
+   (clears the free lists and the free bits)
+4. Clears the weak pointer table under `wp_lock` (`ms_post_gc_wp`),
+   with `gc_weak_clearing` set: an entry is cleared unless its object
+   is alive by the marks (`ms_weak_alive`: outside the heap,
+   allocated since the snapshot -- above its region's `sweep_top`,
+   born black or implicitly live and not necessarily marked -- or
+   marked).  A mutator reading a weak pointer meanwhile makes the
+   same test itself (`satb_weak_read`, data.h, on
+   `gc_weak_clearing`), so an object the clearing has not reached yet
+   is never resurrected; the phase is still the mark's, so what is
+   allocated meanwhile is born black (`MS_BORN_BLACK`) and a weak
+   pointer made to it survives.  The sweep has not started: no word
+   of an object the mark did not reach is handed out again until the
+   clearing is done, so the mark bit at a dead object's address still
+   says it is dead.  (Cleared while the sweep ran, an entry whose
+   object's words had just been reused by a new object or a TLAB,
+   both born black, was kept, pointing into another object;
+   `tests/weak-reuse.oak`.)  The mutators allocate meanwhile from the
+   regions' virgin tails, or wait for the cycle's end
+5. Under `alloc_lock`: starts the sweep and sets `gc_phase` idle
+6. Sweeps enough blocks (the lock taken a block at a time) for the
    largest request any waiter made to be met, or for the budget to
    allow mapping a region, and announces the cycle's end to the
    waiters
-6. Sweeps the rest in the background (Lazy Sweep)
+7. Sweeps the rest in the background (Lazy Sweep)
 
 So the only stop a thread takes for a cycle is the scan of its own
 stacks, a few microseconds (Pause Statistics has the numbers); the
@@ -707,9 +712,10 @@ The sweep runs on demand, region by region:
   the current region, between its start and its `sweep_top`; a run of
   dead objects open at the block's end carries over to the next
 - A region found with nothing marked and nothing allocated above its
-  `sweep_top` is reset to virgin in one step, without entries (not
-  while the weak pointer table is being cleared: it is swept block by
-  block then); a region empty for two sweeps running is unmapped when
+  `sweep_top` is reset to virgin in one step, without entries (the
+  weak pointer table is cleared before the sweep starts, so a reset,
+  which moves `sweep_top`, cannot change what a reader's liveness
+  test says); a region empty for two sweeps running is unmapped when
   the sweep completes, if the heap is over its budget
 - The mark bits are left as they are (the next cycle clears them
   all); a TLAB's unused tail is retired -- zeroed, given an objstart
@@ -783,10 +789,10 @@ The `gc_phase` variable tracks the current state.  With threads:
 
 ```
 GC_PHASE_IDLE
-  → GC_PHASE_CONCURRENT_MARK (from the snapshot to the end of the mark;
-                              born black from free entries meanwhile)
-  → GC_PHASE_IDLE            (the lazy sweep; born black while the weak
-                              table is cleared, gc_weak_clearing)
+  → GC_PHASE_CONCURRENT_MARK (from the snapshot through the clearing of
+                              the weak table after the mark; born black
+                              from free entries meanwhile)
+  → GC_PHASE_IDLE            (the lazy sweep)
 ```
 
 The single-threaded cycle passes through `GC_PHASE_SWEEP` as it

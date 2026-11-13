@@ -669,17 +669,12 @@ static bool tlab_free_none;
 
 /* Whether an object allocated below its region's sweep_top must be
    born black: during a concurrent mark (the sweep would free it
-   otherwise), and while the weak pointer table is being cleared
-   after one (the clearing, and a weak pointer's reader, test the
-   mark bits: a new object's weak pointer would be cleared). */
-#ifdef THREADS
-#define MS_BORN_BLACK() \
-    OAK_UNLIKELY(OAK_LOAD_RELAXED(&gc_phase) >= GC_PHASE_CONCURRENT_MARK \
-		 || OAK_LOAD_RELAXED(&gc_weak_clearing))
-#else
+   otherwise), which with threads lasts through the clearing of the
+   weak pointer table after it (the clearing, and a weak pointer's
+   reader, test the mark bits: a new object's weak pointer would be
+   cleared). */
 #define MS_BORN_BLACK() \
     OAK_UNLIKELY(OAK_LOAD_RELAXED(&gc_phase) >= GC_PHASE_CONCURRENT_MARK)
-#endif
 
 /* An entry's size field, checked: a zero would loop the allocator,
    and in a debugging build an entry running past its region is a
@@ -3219,11 +3214,10 @@ ms_lazy_sweep_one(void)
 		sweep_region = r->next;
 		continue;
 	    }
-	    /* Not while the weak pointer table is being cleared: a reset
-	       moves sweep_top, which the readers' liveness test uses
-	       (ms_weak_alive); the region is swept block by block then,
-	       into one entry. */
-	    if (!SHARED_GET(gc_weak_clearing) && ms_region_all_dead(r)) {
+	    /* (The weak pointer table is cleared before the sweep
+	       starts, so a reset, which moves sweep_top, cannot change
+	       what the readers' liveness test, ms_weak_alive, says.) */
+	    if (ms_region_all_dead(r)) {
 		ms_region_reset(r);
 		sweep_region = r->next;
 		return true;
@@ -3590,13 +3584,17 @@ ms_run_cycle(const char *reason, size_t amount)
     oak_mutex_unlock(&gc_concurrent_lock);
 
     /* The allocator's structures, under its lock: the budget, the
-       free lists and free bits cleared, the sweep started.  The weak
-       pointers are cleared after: until then a read of one tests the
-       mark bit (ms_weak_read, data.h), and the sweep, running
-       meanwhile so the mutators find room, leaves the mark bits alone
-       and resets no region while the clearing lasts.  Born black
-       stays on through the clearing (gc_weak_clearing), so a weak
-       pointer made to an object from a free entry survives. */
+       free lists and free bits cleared.  Then the weak pointers are
+       cleared, and only then does the sweep start: until it does, no
+       memory of an object the mark did not reach is used again, so
+       its mark bit still says it is dead.  (Cleared while the sweep
+       ran, an entry whose dead object's words had just been handed
+       out again, as a new object or a TLAB, both born black, was
+       judged by the new marks and kept, pointing into another
+       object.)  The mutators go on meanwhile, from the regions'
+       virgin tails or by waiting for this cycle's end; a read of a
+       weak pointer tests the mark bit (satb_weak_read, data.h), and
+       born black stays on, the phase being still the mark's. */
     oak_mutex_lock(&alloc_lock);
 #endif
     /* The budget for the next cycle, from what the mark found. */
@@ -3611,12 +3609,10 @@ ms_run_cycle(const char *reason, size_t amount)
 	fprintf(stderr, "; Lazy sweep prepared (%zu regions).\n", ms_nregions);
 
 #ifdef THREADS
-    SHARED_SET(gc_weak_clearing, 1);
-    ms_start_lazy_sweep();
-    SHARED_SET(gc_phase, GC_PHASE_IDLE);
     oak_mutex_unlock(&alloc_lock);
 
-    /* --- Weak pointers, concurrently --- */
+    /* --- Weak pointers, concurrently, before the sweep --- */
+    SHARED_SET(gc_weak_clearing, 1);
     if (trace_gc > 1)
 	fprintf(stderr, "; Scanning weak pointer table...");
     {
@@ -3626,6 +3622,11 @@ ms_run_cycle(const char *reason, size_t amount)
 		    wp_count, wp_count != 1 ? "ies" : "y");
     }
     SHARED_SET(gc_weak_clearing, 0);
+
+    oak_mutex_lock(&alloc_lock);
+    ms_start_lazy_sweep();
+    SHARED_SET(gc_phase, GC_PHASE_IDLE);
+    oak_mutex_unlock(&alloc_lock);
 #else
     SHARED_SET(gc_phase, GC_PHASE_IDLE);
 #endif
