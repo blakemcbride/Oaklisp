@@ -467,6 +467,22 @@ maybe_dump_world(int dumpstackp)
     }
   if (dump_flag)
     {
+#ifdef USE_MARK_SWEEP
+      /* The image dump_world writes holds spatic and new space, not the
+	 mark-sweep collector's regions: without the compaction into new
+	 space it was cut off at the first pointer into a region, the
+	 status lost (IO-3).  So a dump always compacts first, whatever
+	 the exit status or --predump-gc; after an internal error, when
+	 the heap may not be in a state to compact, there is no dump. */
+      if (dumpstackp > 10)
+	fprintf(stderr, "World not dumped: the system stopped on an "
+		"internal error (%d).\n", dumpstackp);
+      else
+	{
+	  gc(true, true, "impending world dump", 0);
+	  dump_world(true);
+	}
+#else
       if (gc_before_dump && dumpstackp == 0)
 	{
 	  gc(true, true, "impending world dump", 0);
@@ -474,6 +490,7 @@ maybe_dump_world(int dumpstackp)
 	}
       else
 	dump_world(false);
+#endif
     }
 }
 

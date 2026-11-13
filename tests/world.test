@@ -9,6 +9,23 @@ grep -q '^;oaklisp-world format=binary endian=\(little\|big\) word-size=[36][24]
 out=$("$OAKLISP" --batch --world dumped.bin -- --eval '(print (+ world-test-marker 1) standard-output)' --exit 2>&1)
 echo "$out"
 printf '%s' "$out" | grep -q '4712$' || fail "reloaded world lost its definition"
+# A dump on a nonzero exit, or without the pre-dump collection, is a
+# whole world too, and the exit status is kept (IO-3: without the
+# compaction the image was cut off at the first pointer into the
+# mark-sweep collector's regions).
+for how in exit predump; do
+  rm -f dumped-$how.bin
+  case $how in
+    exit) oak --dump dumped-$how.bin -- --eval '(define world-test-marker 17)' \
+	    --eval '(exit 3)' >/dev/null 2>&1; status=$?; want=3;;
+    predump) oak --dump dumped-$how.bin --predump-gc 0 -- \
+	    --eval '(define world-test-marker 17)' --exit >/dev/null 2>&1; status=$?; want=0;;
+  esac
+  test "$status" = $want || fail "exit status $status after a dump ($how), wanted $want"
+  out=$("$OAKLISP" --batch --world dumped-$how.bin -- --eval '(print (+ world-test-marker 1) standard-output)' --exit 2>&1)
+  printf '%s' "$out" | grep -q '18$' || fail "the world dumped ($how) does not load: $out"
+  rm -f dumped-$how.bin
+done
 # A world claiming another architecture is refused with a message.
 case $(cat header.txt) in
   *word-size=64*) sed '1s/word-size=64/word-size=32/' dumped.bin > bogus.bin;;
