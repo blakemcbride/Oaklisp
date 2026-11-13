@@ -1809,6 +1809,13 @@ loop(ref_t initial_tos)
 
 	      e_current_method = REF_SLOT(x, OPERATION_LAMBDA_OFF);
 
+	      if (e_current_method == e_false && !oak_operation_p(x))
+		{
+		  /* Not an operation: its words are no cache. */
+		  if (trace_traps)
+		    printf("Call of a non-operation.\n");
+		  TRAP0(e_nargs + 1);
+		}
 	      if (e_current_method == e_false)
 		{		/* SEARCH */
 		  ref_t y_type = (e_nargs == 0) ? e_object_type : get_type(y);
@@ -2366,10 +2373,16 @@ loop(ref_t initial_tos)
 		ref_t meth_type;
 
 		POPVAL(the_type);
-		CHECKTAG1(the_type, PTR_TAG, e_nargs + 2);
-
 		x = PEEKVAL();	/* The operation. */
-		CHECKTAG1(x, PTR_TAG, e_nargs + 2);
+		/* Trapping with the type back where it was, as when no
+		   method is found (TRAP1 pushed X, the operation or
+		   whatever X held before). */
+		if (!oak_type_p(the_type)
+		    || !TAG_IS(x, PTR_TAG) || !oak_operation_p(x))
+		  {
+		    PUSHVAL(the_type);
+		    TRAP0(e_nargs + 2);
+		  }
 
 		CHECKVAL_POP(1);
 

@@ -417,7 +417,7 @@ oak_native_call_1(oak_native_fn * fn, int ignore_signal)
     {
       ref_t y, y_type, offset;
 
-      if (sp - value_stack.bp < 1)
+      if (sp - value_stack.bp < 1 || !oak_operation_p(op))
 	return 0;
       y = sp[-1];
       y_type = e_nargs == 0 ? e_object_type : oak_native_type(y);

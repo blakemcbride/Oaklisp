@@ -191,6 +191,35 @@ find_method_type_pair(ref_t op,
 
 
 
+bool
+oak_type_inherits(ref_t type, ref_t target)
+{
+  /* Depth first through the supertype lists, which hold types; the
+     depth bound only guards against a malformed graph. */
+  ref_t stack[256];
+  int n = 0;
+
+  stack[n++] = type;
+  while (n > 0)
+    {
+      ref_t t = stack[--n], l;
+
+      if (t == target)
+	return true;
+      if (!TAG_IS(t, PTR_TAG))
+	continue;
+      for (l = REF_SLOT(t, TYPE_SUPER_LIST_OFF);
+	   TAG_IS(l, PTR_TAG) && REF_SLOT(l, 0) == e_cons_type;
+	   l = cdr(l))
+	{
+	  if (n == (int)(sizeof stack / sizeof stack[0]))
+	    return false;
+	  stack[n++] = car(l);
+	}
+    }
+  return false;
+}
+
 #ifdef THREADS
 size_t mcache_seq[MCACHE_STRIPES];
 #endif

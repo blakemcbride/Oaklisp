@@ -100,6 +100,32 @@ lookup_bp_offset(ref_t y_type, ref_t meth_type)
 extern void find_method_type_pair(ref_t op, ref_t obj_type,
 				  ref_t * method_ptr, ref_t * type_ptr);
 
+/* Whether the type TYPE is TARGET or inherits from it.  FUNCALL reads
+   an operation's cache slots, and ^SUPER searches a type's method
+   alists, only for an object that passes this: a pair or a symbol in
+   their place had its words past its end read as cache slots or alists
+   (IN-4). */
+extern bool oak_type_inherits(ref_t type, ref_t target);
+
+/* An operation: of type OPERATION, the common case, or of a subtype. */
+static inline bool
+oak_operation_p(ref_t x)
+{
+  return REF_SLOT(x, 0) == e_operation_type
+    || oak_type_inherits(REF_SLOT(x, 0), e_operation_type);
+}
+
+/* A type: an instance of TYPE (the type of OBJECT) or of a subtype. */
+static inline bool
+oak_type_p(ref_t x)
+{
+  ref_t type_type = REF_SLOT(e_object_type, 0);
+
+  return TAG_IS(x, PTR_TAG)
+    && (REF_SLOT(x, 0) == type_type
+	|| oak_type_inherits(REF_SLOT(x, 0), type_type));
+}
+
 /* What a search for an operation's method saw as it began
    (oak_find_method), which a fill with its result must still find to
    commit (oak_mcache_fill): the one-entry cache's type slot, its

@@ -353,6 +353,8 @@ site_fill_locked(oak_native_site * s, ref_t v, ref_t y_type)
   if (m == e_false)
     {
       /* Generic. */
+      if (!oak_operation_p(v))
+	return;			/* not an operation: the long way */
       if (y_type == INT_TO_REF(0))
 	{
 	  OAK_STORE_RELAXED(&s->epoch, INT_TO_REF(0));	/* could not see the argument */

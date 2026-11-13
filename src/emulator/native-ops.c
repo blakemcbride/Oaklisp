@@ -838,10 +838,10 @@ oak_rt_super_call(oak_rt_fn * fn)
       sp = value_stack.sp;
     }
   the_type = sp[0];
-  if (!TAG_IS(the_type, PTR_TAG))
+  if (!oak_type_p(the_type))
     return 0;
   x = sp[-1];			/* the operation */
-  if (!TAG_IS(x, PTR_TAG))
+  if (!TAG_IS(x, PTR_TAG) || !oak_operation_p(x))
     return 0;
   sp -= 1;			/* pop the type; the operation stays */
   value_stack.sp = sp;

@@ -163,3 +163,17 @@
 	 (list (eq? sym (intern "rg-lib1-name"))
 	       (eq? sym (intern "qg-lib1-name"))))
        '(#t #f))
+
+;;; IN-4: ^SUPER with a type that is not one, or an operation that is
+;;; not one, and a call of a pair, are errors, not a crash.
+(define-instance rg-sup type '() (list object))
+(define-instance rg-sop operation)
+(add-method (rg-sop (rg-sup) self) (^super 'not-a-type rg-sop self))
+(define-instance rg-sop2 operation)
+(add-method (rg-sop2 (rg-sup) self) (^super rg-sup 'not-an-op self))
+(check "IN-4 ^super with a non-type"
+       (rg-caught (lambda () (rg-sop (make rg-sup)))) 'caught)
+(check "IN-4 ^super with a non-operation"
+       (rg-caught (lambda () (rg-sop2 (make rg-sup)))) 'caught)
+(check "IN-4 call of a pair"
+       (rg-caught (lambda () ((cons '() rg-sup) (make rg-sup)))) 'caught)
