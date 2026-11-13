@@ -156,6 +156,81 @@
        (pair? (car op)) (eq? (car (car op)) 'quote)
        (pair? (cadr op)) (eq? (car (cadr op)) 'quote)))
 
+;;; Whether the compiler compiles the LABELS form FORM with jumps
+;;; (REWRITE-LABELS-V and MARK-TAIL-NODES in mac-compiler2.oak), its
+;;; labels' bodies running in the method itself: every label a plain
+;;; lambda (IN-LINE-LAMBDA?), and every reference to a label a call in
+;;; tail position relative to FORM -- through the arms of an %IF, the
+;;; last form of a %BLOCK, the body of a lambda applied at once, the
+;;; labels and body of a LABELS inside that is jumpable itself -- and
+;;; none from inside any other lambda.  Otherwise the compiler makes
+;;; the labels closures.  A label name rebound inside counts as a
+;;; reference, which errs on the side of the list.  (Calling a label
+;;; in tail position of a LABELS that is not in tail position of the
+;;; method was taken for a tail call of the method, and (f . rest)
+;;; there left the rest args on the stack: BC-2.)
+
+;;; A lambda the compiler puts in line when it is applied at once or is
+;;; a label (AM-I-A-LAMBDA? and YOU-ARE-IN-CAR-POS, mac-compiler).
+(define (in-line-lambda? form)
+  (and (pair? form)
+       (eq? (car form) '%add-method)
+       (destructure* (kind (op (typ . ivars) . args) bod) form
+	 (and (lambda-op? op)
+	      (pair? typ) (eq? (car typ) 'quote)
+	      (null? ivars)
+	      (null? (improper-list? args))))))
+
+(define (labels-jumpable? form)
+  (let ((names (map car (second form))))
+    (labels (((mentions? x)
+	      (cond ((symbol? x) (memq x names))
+		    ((not (pair? x)) #f)
+		    ((eq? (car x) 'quote) #f)
+		    (else (or (mentions? (car x)) (mentions? (cdr x))))))
+	     ((ok? x tail?)
+	      (cond ((symbol? x) (not (memq x names)))
+		    ((not (pair? x)) #t)
+		    (else
+		     (let ((s (car x)))
+		       (cond ((eq? s 'quote) #t)
+			     ((eq? s '%if)
+			      (and (ok? (second x) #f)
+				   (every? (lambda (y) (ok? y tail?)) (cddr x))))
+			     ((eq? s '%block)
+			      (iterate next ((l (cdr x)))
+				(cond ((null? l) #t)
+				      ((null? (cdr l)) (ok? (car l) tail?))
+				      (else (and (ok? (car l) #f) (next (cdr l)))))))
+			     ((eq? s '%labels)
+			      (let ((jump? (labels-jumpable? x)))
+				(and (every? (lambda (b)
+					       (if jump?
+						   (in-line-ok? (second b) tail?)
+						   (not (mentions? (second b)))))
+					     (second x))
+				     (ok? (third x) tail?))))
+			     ((or (eq? s '%add-method) (eq? s '_%add-method))
+			      (not (mentions? x)))
+			     (else
+			      (and (every? (lambda (y) (ok? y #f))
+					   (make-proper (cdr x)))
+				   (ok? (improper-list? x) #f)
+				   (cond ((symbol? s) (or tail? (not (memq s names))))
+					 ((in-line-lambda? s) (in-line-ok? s tail?))
+					 (else (ok? s #f))))))))))
+	     ;; A lambda run in line: its body at TAIL?.
+	     ((in-line-ok? m tail?)
+	      (destructure* (kind (op (typ . ivars) . args) bod) m
+		(and (not (mentions? op))
+		     (not (mentions? typ))
+		     (ok? bod tail?)))))
+      (and (every? (lambda (b)
+		     (and (in-line-lambda? (second b))
+			  (in-line-ok? (second b) #t)))
+		   (second form))
+	   (ok? (third form) #t)))))
+
 (define (rest-needs-list? body rest anonymous?)
   (labels (((walk form top? tail?)
 		(cond ((eq? form rest) #t)
@@ -167,16 +242,21 @@
 				    (eq? s '_%add-method))
 				(walk-method form top? #f #f))
 			       ((eq? s '%labels)
+				;; The labels' bodies are the method itself
+				;; only when the compiler jumps to them, and
+				;; in its tail position only when the LABELS
+				;; is; otherwise they are closures.
 				(and (not (any? (lambda (b) (eq? (car b) rest))
 						(second form)))
-				     (or (any? (lambda (b)
-						 (let ((val (second b)))
-						   (if (and (pair? val)
-							    (eq? (car val) '%add-method))
-						       (walk-method val top? top? #t)
-						       (walk val top? #f))))
-					       (second form))
-					 (walk (third form) top? tail?))))
+				     (let ((jump? (and top? (labels-jumpable? form))))
+				       (or (any? (lambda (b)
+						   (let ((val (second b)))
+						     (if (and (pair? val)
+							      (eq? (car val) '%add-method))
+							 (walk-method val top? jump? tail?)
+							 (walk val top? #f))))
+						 (second form))
+					   (walk (third form) top? tail?)))))
 			       ((eq? s '%if)
 				(or (walk (second form) top? #f)
 				    (any? (lambda (x) (walk x top? tail?))
@@ -309,15 +389,24 @@
 			   ((eq? s '%block)
 			    (and (pair? (cdr form)) (ok? (last form) loops known)))
 			   ((eq? s '%labels)
-			    (let ((loops (append (map car (second form)) loops)))
-			      (and (not (memq rest loops))
-				   (every? (lambda (b)
-					     (let ((val (second b)))
-					       (or (not (pair? val))
-						   (not (eq? (car val) '%add-method))
-						   (method-ok? val loops known))))
-					   (second form))
-				   (ok? (third form) loops known))))
+			    ;; Tail calls to the labels are exits of their
+			    ;; bodies only when the compiler jumps to them;
+			    ;; closures leave the rest args where they are.
+			    (if (labels-jumpable? form)
+				(let ((loops (append (map car (second form)) loops)))
+				  (and (not (memq rest loops))
+				       (every? (lambda (b)
+						 (let ((val (second b)))
+						   (or (not (pair? val))
+						       (not (eq? (car val) '%add-method))
+						       (method-ok? val loops known))))
+					       (second form))
+				       (ok? (third form) loops known)))
+				(and (not (any? (lambda (b)
+						  (or (eq? (car b) rest)
+						      (memq (car b) loops)))
+						(second form)))
+				     (ok? (third form) loops known))))
 			   ((and (pair? s) (eq? (car s) '%add-method))
 			    (method-ok? s loops known))
 			   ((eq? s 'error) #t)

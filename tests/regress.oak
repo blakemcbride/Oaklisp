@@ -81,3 +81,24 @@
        (catch-errors (^super-not-found (lambda (e) 'not-found))
 	 (rg-sop (make rg-mid)))
        'not-found)
+
+;;; BC-2: a LABELS body is the method itself, for the rest arguments,
+;;; only where the compiler jumps to it, and in its tail position only
+;;; when the LABELS is: (f . rest) in a loop that is not in tail
+;;; position passed the loop's argument and the rest args, and left
+;;; the stack wrong.  A label used as a value is a closure.
+(define (rg-rest-show . args) args)
+(define (rg-rest-loop . rest)
+  (let ((inner (labels ((loop (lambda (n)
+				(if (= n 0) (rg-rest-show . rest) (loop (- n 1))))))
+		 (loop 3))))
+    (list inner (list . rest))))
+(define (rg-rest-tail . rest)
+  (iterate loop ((n 3)) (if (= n 0) (list . rest) (loop (- n 1)))))
+(define (rg-rest-value . rest)
+  (labels ((f (lambda () (list . rest))))
+    (map (lambda (g) (g)) (list f))))
+(check "BC-2 rest args from a loop not in tail position"
+       (rg-rest-loop 'a 'b 'c) '((a b c) (a b c)))
+(check "BC-2 rest args from a loop in tail position" (rg-rest-tail 'a 'b) '(a b))
+(check "BC-2 rest args from a label used as a value" (rg-rest-value 'x 'y) '((x y)))
