@@ -288,13 +288,26 @@
 	    (else
 	     (make ugly-file-output-stream the-fd))))))
 
+;;; A closed stream's FD is nil, which the primitives would take for a
+;;; FILE pointer (IO-1): every method that hands FD to one checks it,
+;;; as CLOSE and FLUSH do.
+
 (add-method (really-read-char (file-stream fd) self)
-  (or ((%stream-primitive 9) fd)
-      the-eof-token))
+  (cond ((null? fd)
+	 (cerror "Proceed, reading end of file."
+		 "attempt to read from ~S, which is closed." self)
+	 the-eof-token)
+	(else
+	 (or ((%stream-primitive 9) fd)
+	     the-eof-token))))
 
 (add-method (write-char (file-stream fd) self char)
   ;; Note: this returns #t on success, #f on failure:
-  ((%stream-primitive 8) fd char))
+  (cond ((null? fd)
+	 (cerror "Proceed, writing nothing."
+		 "attempt to write to ~S, which is closed." self)
+	 #f)
+	(else ((%stream-primitive 8) fd char))))
 
 ;;;;;;;;;;;;
 
@@ -323,7 +336,7 @@
 (define-instance interactive? operation)
 
 (add-method (interactive? (file-stream fd) self)
-  ((%stream-primitive 10) fd))
+  (and fd ((%stream-primitive 10) fd)))
 
 (add-method (interactive? (stream) self)
   nil)
@@ -334,7 +347,11 @@
 (define-instance position settable-operation)
 
 (add-method (position (file-stream fd) self)
-  ((%stream-primitive 11) fd))
+  (cond ((null? fd)
+	 (cerror "Proceed, with no position."
+		 "attempt to find the position of ~S, which is closed." self)
+	 #f)
+	(else ((%stream-primitive 11) fd))))
 
 (add-method (position (file-input-stream) self)
   ;; The primitive answers NIL when the stream has no position to
@@ -344,7 +361,7 @@
     (and p (- p (unread-chars self)))))
 
 (add-method ((setter position) (file-stream fd) self pos)
-  (unless ((%stream-primitive 12) fd pos)
+  (unless (and fd ((%stream-primitive 12) fd pos))
     (cerror "Proceed."
 	    "unable to set the position of ~A to ~D." self pos))
   pos)

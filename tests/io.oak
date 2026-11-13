@@ -83,3 +83,18 @@
 (check "error-opening" (catch-errors (error-opening (lambda (e) 'nofile)) (with-open-file (s "oaklisp-no-such-file.tmp" in) 'opened)) 'nofile)
 (check "append mode" (block (with-open-file (s "oaklisp-io-test2.tmp" append) (format s "more~%")) (length (read-file "oaklisp-io-test2.tmp"))) 5)
 (check "interactive?" (interactive? standard-input) #f)
+
+;;; IO-1: a closed file stream's methods signal errors; they handed the
+;;; primitives its nil FD, a null FILE pointer.
+(define (io-caught thunk)
+  (catch-errors (general-error (lambda (e) 'caught)) (thunk) 'returned))
+(check "IO-1 closed streams"
+       (let ((in (open-input-file "oaklisp-io-test2.tmp"))
+	     (out (open-output-file "oaklisp-io-test3.tmp")))
+	 (close in)
+	 (close out)
+	 (list (io-caught (lambda () (read-char in)))
+	       (io-caught (lambda () (write-char out #\a)))
+	       (io-caught (lambda () (position out)))
+	       (interactive? in)))
+       '(caught caught caught #f))
