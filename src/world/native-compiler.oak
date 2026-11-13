@@ -123,9 +123,12 @@
 ;;;   native lambda method, is direct in whole-program builds: the
 ;;;   guard compares the operation against a cell the generated
 ;;;   link-time prelude binds to the resolved operation (%oakc-v-N),
-;;;   and the callee's C function is named across translation units,
-;;;   which only an executable links.  Sound without a closed world:
-;;;   reassignment just misses the guard.
+;;;   and its lambda method's code against one bound to the callee's
+;;;   stub (%oakc-c-N, %NATIVE-CODE-FOR), and the callee's C function
+;;;   is named across translation units, which only an executable
+;;;   links.  Sound without a closed world: reassignment, or a new
+;;;   method in the lambda slot, just misses the guard.  A global
+;;;   defined in more than one file counts as assigned.
 ;;; - A call to a generic operation with exactly one method, on a
 ;;;   concrete type, neither extended nor escaped anywhere in the
 ;;;   program, becomes a guarded call: the first argument's type proven,
@@ -255,9 +258,13 @@
 
 (define (native-inline-body g nargs)
   ;; Inlining has no guard to miss, unlike a direct call, so only a
-  ;; global nothing ever reassigns qualifies.
+  ;; global nothing ever reassigns qualifies, nor passes around: an
+  ;; ADD-METHOD for OBJECT, which takes the operation as a value,
+  ;; replaces its method in place.
   (and (not (memq g native-assigns))
        (not (native-globally-assigned? g))
+       (not (native-globally-escaped? g))
+       (not (native-globally-top-escaped? g))
        (let* ((own (assq g native-defines))
 	      (ai (cond (own (native-inlinable-body (caddr own)))
 			(else (let ((e (native-summary-body g)))
@@ -435,10 +442,15 @@
     (if x (cdr x) '())))
 
 (define (native-globally-assigned? g)
-  (iterate aux ((l #*native-summaries))
+  ;; Assigned in some file, or defined in more than one: then which
+  ;; definition is in force depends on the load order, and the first
+  ;; summary's is no better than any other (NC-3).
+  (iterate aux ((l #*native-summaries) (defined? #f))
     (cond ((null? l) #f)
 	  ((memq g (native-summary-field (cdr (car l)) 'assigns)) #t)
-	  (else (aux (cdr l))))))
+	  ((assq g (native-summary-field (cdr (car l)) 'defines))
+	   (or defined? (aux (cdr l) #t)))
+	  (else (aux (cdr l) defined?)))))
 
 (define (native-globally-escaped? g)
   (iterate aux ((l #*native-summaries))
@@ -504,7 +516,7 @@
 
 ;;; What a FUNCALL of the global G with NARGS arguments on a first
 ;;; argument of (abstract) type ARG-TOKEN resolves to: (same INDEX
-;;; RTYPE), (cross NAME RTYPE), (cross-pinned NAME PIN RTYPE),
+;;; RTYPE), (cross NAME RTYPE), (cross-pinned NAME PIN CODE RTYPE),
 ;;; (guarded NAME PIN MCELL OCELL RTYPE), or #f for the site cache.
 
 (define (native-direct-target g nargs arg-token)
@@ -542,10 +554,21 @@
 		(let ((prefix (car (native-summary-field
 				    (cdr (car l)) 'prefix))))
 		  (and prefix (fixnum? index) (not (< index 0))
-		       (list 'cross-pinned
-			     (format #f "~A_~D" prefix index)
-			     (native-prelude-cell 'v g #f)
-			     rtype)))))))))
+		       (native-cross-pinned g (format #f "~A_~D" prefix index)
+					    #f rtype)))))))))
+
+;;; A direct call of NAME, the C function of G's lambda method: the
+;;; guard compares the operation with the one G holds at link time
+;;; (PIN), and its lambda method's code with NAME's stub (CODE, 0 when
+;;; the method at link time is not NAME's): the operation alone does
+;;; not prove the method, which an ADD-METHOD for OBJECT replaces in
+;;; place (NC-3).
+
+(define (native-cross-pinned g name early? rtype)
+  (list 'cross-pinned name
+	(native-prelude-cell 'v g early?)
+	(native-prelude-cell 'c (list '%native-code-for g name) early?)
+	rtype))
 
 ;;; G as a world binding.  A lambda operation's native method is
 ;;; called directly, pinned to the link-time operation; sound in any
@@ -562,8 +585,7 @@
 	   (if m
 	       (let ((name (native-method-c-name m)))
 		 (and name
-		      (list 'cross-pinned name
-			    (native-prelude-cell 'v g #t) 'unknown)))
+		      (native-cross-pinned g name #t 'unknown)))
 	       (let ((type-name (cdr (or (assq arg-token
 					       native-token-type-names)
 					 '(#f . #f)))))
@@ -854,10 +876,13 @@
 		       (emit (format #f "  ON_DIRECT_JUMP(y, ON_DC_FN_~D);" serial))))
 		    ((cross-pinned)
 		     (set! native-direct-count (+ native-direct-count 1))
-		     (let ((ci (constant-index 'load-glo (caddr target))))
+		     (let ((ci (constant-index 'load-glo (caddr target)))
+			   (cc (constant-index 'load-glo (nth target 3))))
 		       (emit "x = sp[0];")
 		       (emit (format #f "if (x == *LOC_TO_PTR(ON_CONST(C~D)) && TAG_IS(x, PTR_TAG)" ci))
-		       (emit "    && (y = REF_SLOT(x, OPERATION_LAMBDA_OFF), TAG_IS(y, PTR_TAG))")
+		       (emit "    && (y = REF_SLOT(x, OPERATION_LAMBDA_OFF), y != e_false)")
+		       (emit "    && TAG_IS(y, PTR_TAG)")
+		       (emit (format #f "    && REF_SLOT(y, METHOD_CODE_OFF) == *LOC_TO_PTR(ON_CONST(C~D))" cc))
 		       (emit "    && !ON_PENDING())")
 		       (emit (format #f "  ON_DIRECT_JUMP(y, ON_DC_FN_~D);" serial))))
 		    ((guarded)
@@ -1426,7 +1451,7 @@
 			      ((not #*native-whole-program?) 'unknown)
 			      ((eq? (car target) 'same) (caddr target))
 			      ((eq? (car target) 'cross-pinned)
-			       (nth target 3))
+			       (nth target 4))
 			      (else 'unknown))))
 	    (set! skip-next #f)
 	    ;; A tail call leaves the block with whatever the callee

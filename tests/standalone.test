@@ -161,6 +161,32 @@ out=$(OAKWORLD=/nonexistent ./wp-redef-x) || fail "wp-redef-x exited nonzero"
 test "$out" = MINEMINE || fail "wp-redef-x printed '$out', wanted MINEMINE"
 echo "ok wp-redef-x (whole program, method redefined)"
 
+# A function defined in two files is the later definition wherever it
+# is called, and an ADD-METHOD for OBJECT, which replaces a function's
+# method in place, is what runs: neither is called through a cross-file
+# pin or inlined as the first definition (NC-3).
+cat > wp-dup-a.oak <<'EOF'
+(define (f x) (+ x 1))
+(define (callf) (f 5))
+(define (g x) (+ x 1))
+EOF
+cat > wp-dup-b.oak <<'EOF'
+(define (f x) (* x 10))
+EOF
+cat > wp-dup-c.oak <<'EOF'
+(define (callg) (g 5))
+(add-method (g (object) x) (* x 100))
+(print (list (callf) (f 5) (callg)) standard-output)
+EOF
+"$OAKC" -w wp-dup-a.oak wp-dup-b.oak wp-dup-c.oak \
+  --eval '(print (list (callf) (callg)) standard-output)' \
+  -o wp-dup-x >oakc.log 2>&1 \
+  || { cat oakc.log; fail "oakc -w failed for wp-dup-x"; }
+out=$(OAKWORLD=/nonexistent ./wp-dup-x) || fail "wp-dup-x exited nonzero"
+test "$out" = "(50 50 500)(50 500)" \
+  || fail "wp-dup-x printed '$out', wanted (50 50 500)(50 500)"
+echo "ok wp-dup-x (whole program, function defined twice, method replaced)"
+
 # With threads: the thread API program (less its loads of the
 # examples) as straight C, its OS threads running the native call
 # driver.

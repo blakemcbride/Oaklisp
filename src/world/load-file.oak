@@ -374,6 +374,21 @@
 	m
 	0)))
 
+;;; The code of OP's lambda method, for a call site that jumps straight
+;;; to NAME, the C function another file or the world compiled that
+;;; method to: the code vector while it is still NAME's stub, else 0,
+;;; which the site's guard rejects.  The operation alone proves
+;;; nothing: an ADD-METHOD for OBJECT puts a new method in its lambda
+;;; slot in place.
+
+(define (%native-code-for op name)
+  (let ((m (and (is-a? op operation)
+		(%get-an-ivar operation op 'lambda?))))
+    (if (and m (not (eq? m 0)))
+	(let ((cv (%get-an-ivar %method m 'the-code)))
+	  (if (equal? (%native-stub-name cv) name) cv 0))
+	0)))
+
 ;;; Load the shared object holding natively compiled code (see
 ;;; native-compiler.oak).  When bootstrapping from an older world the
 ;;; Makefile loads the freshly compiled streams.oa before compiling
