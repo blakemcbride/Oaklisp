@@ -203,6 +203,7 @@
     %allocate %filltag %slot escape-object %escape-object-length
     %windings %wind-count %push-winding %pop-winding
     %mutex-acquire-thunk %mutex-release-thunk
+    %future-start
     current-windings current-wind-count set-current-windings!
     cond-undefined-value
     catch-errors

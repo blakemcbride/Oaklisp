@@ -200,7 +200,11 @@ Synchronization primitives (all in `multiproc.oak`):
   scheduler's lock (`signal`); the other order deadlocked against a
   `wait` preempted while holding the mutex (TH-2).
 - **Futures**: Lazy evaluation with dependent process queue;
-  auto-scheduled computation.
+  auto-scheduled computation (`future`'s process runs
+  `%future-start`, which computes unless a force has claimed it).  A
+  body's error is caught by `%future-compute` and kept (flag
+  `failed`); every force signals it again in the forcer, where its
+  handlers are, and the waiters are woken as for a value (TH-4).
 - **Scheduler**: Global `*scheduleQ*` protected by mutex + alarm
   disable.  `pause()` does `call/cc` context switch.  `start` (the
   end of a `process-run-fn` process, `force` and a semaphore's `wait`

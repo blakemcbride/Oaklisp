@@ -824,10 +824,15 @@
 ;;; stored, and the processes waiting for it handed to the scheduler.
 (define-instance %future-compute operation)
 (add-method (%future-compute (future-obj flag val dependantsQ) self)
-  (let ((newval (val)))
+  ;; FLAG becomes DONE, VAL the value, or FAILED and the condition: an
+  ;; error out of the body left the future unfinished for good, its
+  ;; waiters never woken, and later forces answering () or hanging
+  ;; (TH-4).
+  (let ((outcome (catch-errors (general-error (lambda (e) (cons 'failed e)))
+		   (cons 'done (val)))))
     (acquire-mutex self)
-    (set! flag #t)
-    (set! val newval)
+    (set! flag (car outcome))
+    (set! val (cdr outcome))
     (release-mutex self)
     ;; at this point no more people will
     ;; be trying to add themselves...
@@ -836,6 +841,14 @@
     (release-scheduler)))
 
 (define-instance %force-process operation)
+
+;;; A finished future's value, or its body's error signaled again, in
+;;; every force.
+(define-instance %future-result operation)
+(add-method (%future-result (future-obj flag val) self)
+  (if (eq? flag 'failed)
+      (error "The future's computation failed: ~A~%" (%condition-string val))
+      val))
 
 (add-method (force (future-obj flag val scheduled?) self)
   (if (%process-pinned? (%load-process))
@@ -850,7 +863,7 @@
 	  (acquire-mutex self)
 	  (let ((done flag))
 	    (release-mutex self)
-	    (cond (done val)
+	    (cond (done (%future-result self))
 		  (else (%thread-park 1)
 			(wait))))))
       (%force-process self)))
@@ -870,21 +883,31 @@
   (acquire-mutex self) ; this mutex prevents dependants from enqueueing badly
   (if flag
       (block (release-mutex self)
-	     val)
-      (call/cc (lambda (c)
-		 ;; suspend the current task into the destination queue
-		 (enqueue (cons (current-process);; process calling force
-				(lambda ()
-				  (let ((result (force self)))
-				    (c result))))
-			  dependantsQ)
-		 (release-mutex self) ; now that we're enqueued, we're safe
-		 ;; someone claim responsibility for and initiate future computation
-		 (let ((schedule? (test-and-set scheduled? null? #t)))
-		   (when schedule?
-			 (process-run-fn (lambda () (%future-compute self))
-					 nil)))
-		 (start)))))
+	     (%future-result self))
+      (block
+	(call/cc (lambda (c)
+		   ;; suspend the current task into the destination queue
+		   (enqueue (cons (current-process);; process calling force
+				  (lambda () (c #f)))
+			    dependantsQ)
+		   (release-mutex self) ; now that we're enqueued, we're safe
+		   ;; someone claim responsibility for and initiate future computation
+		   (let ((schedule? (test-and-set scheduled? null? #t)))
+		     (when schedule?
+		       (process-run-fn (lambda () (%future-compute self))
+				       nil)))
+		   (start)))
+	;; Resumed once the future is finished: its value, or its error
+	;; signaled here, where the caller's handlers are.
+	(%future-result self))))
+
+;;; FUTURE's process: the computation, unless a force has claimed it
+;;; first.  Not a FORCE, which would signal the body's error again in
+;;; a process with no handler for it: the error is for the forcers.
+(define-instance %future-start operation)
+(add-method (%future-start (future-obj scheduled?) self)
+  (when (test-and-set scheduled? null? #t)
+    (%future-compute self)))
 
 (define-syntax delay
   (lambda (form)
@@ -893,7 +916,7 @@
 (define-syntax future
   (lambda (form)
     `(let ((foosym (make future-obj (lambda () . ,(cdr form)))))
-       (process-run-fn force (list foosym))
+       (process-run-fn %future-start (list foosym))
        foosym)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

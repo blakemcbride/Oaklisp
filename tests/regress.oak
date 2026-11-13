@@ -134,3 +134,22 @@
 				       'sent))))
 	 (list (force producer) (force consumer)))
        '(sent done))
+
+(define (rg-caught thunk)
+  (catch-errors (general-error (lambda (e) 'caught)) (thunk) 'returned))
+
+;;; TH-4: a future whose body signals an error signals it again in
+;;; every force, delayed or scheduled, and nowhere else: it stayed
+;;; claimed, later forces answering () or hanging, and FUTURE's own
+;;; process signaled it where nothing handled it.
+(check "TH-4 delayed error, forced three times"
+       (let ((p (delay (error "rg boom"))))
+	 (list (rg-caught (lambda () (force p)))
+	       (rg-caught (lambda () (force p)))
+	       (rg-caught (lambda () (force p)))))
+       '(caught caught caught))
+(check "TH-4 future error, forced twice"
+       (let ((q (future (error "rg boom"))))
+	 (list (rg-caught (lambda () (force q)))
+	       (rg-caught (lambda () (force q)))))
+       '(caught caught))
