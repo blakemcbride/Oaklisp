@@ -258,8 +258,8 @@
 #define PUSH_CONTEXT(off_set)					\
 {								\
 	CHECKCXT_PUSH(CONTEXT_FRAME_SIZE);			\
-	local_context_sp[1] = INT_TO_REF((unsigned long)local_e_pc - \
-	(unsigned long)e_code_segment +((off_set)<<1));		\
+	local_context_sp[1] = INT_TO_REF((uintptr_t)local_e_pc - \
+	(uintptr_t)e_code_segment +((off_set)<<1));		\
 	local_context_sp[2] = e_current_method;			\
 	local_context_sp[3] = PTR_TO_LOC(e_bp);			\
 	local_context_sp += 3;					\
@@ -271,8 +271,8 @@
 	CHECKCXT_PUSH(CONTEXT_FRAME_SIZE);			\
 	{ instr_t *_tgt = local_e_pc;				\
 	  INCREMENT_PC(_tgt, (off_set));			\
-	  local_context_sp[1] = INT_TO_REF((unsigned long)_tgt - \
-	      (unsigned long)e_code_segment);			\
+	  local_context_sp[1] = INT_TO_REF((uintptr_t)_tgt - \
+	      (uintptr_t)e_code_segment);			\
 	}							\
 	local_context_sp[2] = e_current_method;			\
 	local_context_sp[3] = PTR_TO_LOC(e_bp);			\
@@ -289,7 +289,7 @@
 	e_code_segment = SLOT(e_env,METHOD_CODE_OFF);		\
 	e_env = REF_TO_PTR(SLOT(e_env,METHOD_ENV_OFF));		\
 	local_e_pc = (instr_t *)			        \
-				((unsigned long)e_code_segment	\
+				((uintptr_t)e_code_segment	\
 				+REF_TO_INT(local_context_sp[-2])); \
 	local_context_sp -= 3;					\
 }

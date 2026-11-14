@@ -143,7 +143,7 @@ oak_c_string_fill(ref_t * oakstr, char *cstring, int len)
 
   while (i < len)
     {
-      unsigned long temp = *oakstr++;
+      uintptr_t temp = *oakstr++;	/* a whole ref: 64 bits on Win64 too */
       int k;
       for (k = 0; k < CHARS_PER_WORD && i < len; k++, i++)
 	cstring[i] = 0xff & (temp >> (8 * k + 2));

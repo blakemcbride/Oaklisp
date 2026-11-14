@@ -915,7 +915,7 @@ loop(ref_t initial_tos)
 		fprintf(stderr, "DEBUG SUBTRACT trap: x=%#zx y=%#zx tags x=%zd y=%zd\n",
 			(size_t)x, (size_t)y, (size_t)(x & TAG_MASK), (size_t)(y & TAG_MASK));
 		fprintf(stderr, "  PC offset from code_seg: %zd\n",
-			(size_t)((unsigned long)local_e_pc - (unsigned long)e_code_segment));
+			(size_t)((uintptr_t)local_e_pc - (uintptr_t)e_code_segment));
 		fprintf(stderr, "  e_current_method: %#zx\n", (size_t)e_current_method);
 		/* Print a few more stack values */
 		if (local_value_sp > value_stack_bp + 2) {
