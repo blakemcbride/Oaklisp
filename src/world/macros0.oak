@@ -218,9 +218,25 @@
 (define-syntax (iterate label clauses . body)
   (cond ((not (symbol? label))
 	 (error "Illegal syntax in ITERATE; ~S must be a symbol." label))
-	(else `(labels (((,label ,@(map car clauses))
-			 ,@body))
-		 (,label ,@(map cadr clauses))))))
+	;; The initial values are evaluated outside the LABELS, where
+	;; LABEL does not shadow an outer binding of the same name: when
+	;; one mentions LABEL they are bound to temporaries first.
+	((not (labels ((mentions? (lambda (x)
+				    (cond ((eq? x label) #t)
+					  ((pair? x) (or (mentions? (car x))
+							 (mentions? (cdr x))))
+					  (else #f)))))
+		(mentions? (map cadr clauses))))
+	 `(labels (((,label ,@(map car clauses))
+		    ,@body))
+	    (,label ,@(map cadr clauses))))
+	(else
+	 (let ((temps (map genvar/1 clauses)))
+	   `(let ,(map (lambda (temp clause) (list temp (cadr clause)))
+		       temps clauses)
+	      (labels (((,label ,@(map car clauses))
+			,@body))
+		(,label ,@temps)))))))
 
 
 

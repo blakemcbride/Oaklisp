@@ -250,3 +250,10 @@
 	(+ a b c d e f g h i j k l m n o p)
 	(loop (+ a 1) b c d e f g h i j k l m n o p))))
 (check "BC-5 sixteen loop variables" (rg-bc5-loop) 123)
+
+;;; BC-7: a named LET's inits see the binding outside it, not the loop.
+(check "BC-7 named let inits see the outer binding"
+       (let ((rg-f (lambda () 'g)))
+	 (let rg-f ((x (rg-f))) x))
+       'g)
+
