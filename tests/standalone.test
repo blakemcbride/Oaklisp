@@ -187,6 +187,19 @@ test "$out" = "(50 50 500)(50 500)" \
   || fail "wp-dup-x printed '$out', wanted (50 50 500)(50 500)"
 echo "ok wp-dup-x (whole program, function defined twice, method replaced)"
 
+# An earlier source's printer settings do not reach the summary a later
+# one is compiled into (NC-7: under #*PRINT-RADIX 16 the body of SIXTEEN
+# was summarized as (LOAD-IMM-FIX 10), and inlined where it is called,
+# it answered 10).
+echo '(set! #*print-radix 16)' > nc7-a.oak
+echo '(define (sixteen) 16)' > nc7-b.oak
+echo '(format #t "~D~%" (sixteen))' > nc7-c.oak
+"$OAKC" -w nc7-a.oak nc7-b.oak nc7-c.oak -o nc7-x >oakc.log 2>&1 \
+  || { cat oakc.log; fail "oakc -w failed for nc7-x"; }
+out=$(OAKWORLD=/nonexistent ./nc7-x) || fail "nc7-x exited nonzero"
+test "$out" = 16 || fail "nc7-x printed '$out', wanted 16"
+echo "ok nc7-x (whole program, an earlier source's print radix)"
+
 # With threads: the thread API program (less its loads of the
 # examples) as straight C, its OS threads running the native call
 # driver.

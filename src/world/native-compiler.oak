@@ -2102,31 +2102,38 @@
 (define (native-write-summary-to file prefix)
   (with-open-file (s file out)
     (format s ";oaklisp-summary prefix=~A~%" prefix)
-    (print (list
-	    (cons 'prefix (list prefix))
-	    (cons 'defines
-		  (map (lambda (d)
-			 (destructure* (g arity blk) d
-			   (let* ((rec (assq blk native-block-records))
-				  (idx (if rec (caddr rec) -1))
-				  (rt (assq idx native-block-rtypes)))
-			     (list g idx arity
-				   (if rt (cdr rt) 'unknown)))))
-		       native-defines))
-	    (cons 'assigns native-assigns)
-	    (cons 'escapes native-escaped-globals)
-	    (cons 'top-escapes native-top-escaped-globals)
-	    (cons 'bodies
-		  (iterate aux ((l native-defines) (acc '()))
-		    (if (null? l)
-			acc
-			(let ((ai (native-inlinable-body (caddr (car l)))))
-			  (aux (cdr l)
-			       (if ai
-				   (cons (cons (car (car l)) ai) acc)
-				   acc)))))))
-	   s)
-    (format s "~%")))
+    (call-with-standard-io-settings
+     (lambda () (native-print-summary s prefix)))))
+
+;;; Under the settings it is read back with (NC-7: under #*PRINT-RADIX
+;;; 16 a body's 16 was written 10).
+
+(define (native-print-summary s prefix)
+  (print (list
+	  (cons 'prefix (list prefix))
+	  (cons 'defines
+		(map (lambda (d)
+		       (destructure* (g arity blk) d
+			 (let* ((rec (assq blk native-block-records))
+				(idx (if rec (caddr rec) -1))
+				(rt (assq idx native-block-rtypes)))
+			   (list g idx arity
+				 (if rt (cdr rt) 'unknown)))))
+		     native-defines))
+	  (cons 'assigns native-assigns)
+	  (cons 'escapes native-escaped-globals)
+	  (cons 'top-escapes native-top-escaped-globals)
+	  (cons 'bodies
+		(iterate aux ((l native-defines) (acc '()))
+		  (if (null? l)
+		      acc
+		      (let ((ai (native-inlinable-body (caddr (car l)))))
+			(aux (cdr l)
+			     (if ai
+				 (cons (cons (car (car l)) ai) acc)
+				 acc)))))))
+	 s)
+  (format s "~%"))
 
 ;;; The link-time preludes' share from this file: one DEFINE per cell
 ;;; the guards read.  oakc gathers every file's BASE.needs into
@@ -2140,10 +2147,12 @@
     (with-open-file (s (append base (if early? ".early-needs" ".needs")) out)
       (format s ";;; Generated: the whole-program ~Aprelude's cells.~%"
 	      (if early? "early " ""))
-      (dolist (n (reverse native-prelude-needs))
-	(when (eq? (caddr n) early?)
-	  (print (list 'define (car n) (cadr n)) s)
-	  (format s "~%"))))))
+      (call-with-standard-io-settings
+       (lambda ()
+	 (dolist (n (reverse native-prelude-needs))
+	   (when (eq? (caddr n) early?)
+	     (print (list 'define (car n) (cadr n)) s)
+	     (format s "~%"))))))))
 
 ;;; Read the other files' summaries for the whole-program pass.
 
@@ -2151,7 +2160,8 @@
   (set! #*native-summaries
 	(map (lambda (f)
 	       (cons f (with-open-file (s (append f ".ois") in)
-			 (read s))))
+			 (call-with-standard-io-settings
+			  (lambda () (read s))))))
 	     files)))
 
 ;;; The C file around the functions.
@@ -2231,7 +2241,13 @@
 (define (native-compile-file-aux the-locale file-name top-native?)
   (%guard *native-compiler-mutex*
 	  (lambda ()
-	    (native-compile-file-locked the-locale file-name top-native?))))
+	    ;; The C, the summary and the .oa printed as the reader and
+	    ;; the C compiler expect, whatever an earlier source set
+	    ;; (NC-7).
+	    (call-with-standard-print-settings
+	     (lambda ()
+	       (native-compile-file-locked the-locale file-name
+					   top-native?))))))
 
 (define (native-compile-file-locked the-locale file-name top-native?)
   (let* ((sub-locale (make locale (list the-locale)))
