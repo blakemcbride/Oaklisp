@@ -209,9 +209,18 @@
 (define-instance general-sequence-for-each operation)
 (define-instance general-sequence-map! operation)
 
-(add-method (mapcdr (operation) op l)
-  (cond ((null? l) '())
+(add-method (mapcdr (operation) op l . lists)
+  (cond ((not (zero? (rest-length lists)))
+	 (listify-args (lambda (ls) (%mapcdr-lists op ls)) l . lists))
+	((null? l) '())
 	(else (cons (op l) (mapcdr op (cdr l))))))
+
+;;; MAPCDR and FOR-EACH-CDR of several lists stop at the shortest.
+(define (%mapcdr-lists op ls)
+  (if (any? null? ls)
+      '()
+      (let ((x (apply op ls)))
+	(cons x (%mapcdr-lists op (map cdr ls))))))
 
 (add-method (map (operation) op l . args)
   ((cond ((not (%list-arg? l)) general-sequence-map)
@@ -433,9 +442,17 @@
   (if l1 (block (op (car l1) (car l2) (car l3) (car l4) (car l5))
 		(for-each5 op (cdr l1) (cdr l2) (cdr l3) (cdr l4) (cdr l5)))))
 
-(add-method (for-each-cdr (operation) op l)
-  (if l (block (op l)
-	       (for-each-cdr op (cdr l)))))
+(add-method (for-each-cdr (operation) op l . lists)
+  (cond ((not (zero? (rest-length lists)))
+	 (listify-args
+	  (lambda (ls)
+	    (iterate next ((ls ls))
+	      (unless (any? null? ls)
+		(apply op ls)
+		(next (map cdr ls)))))
+	  l . lists))
+	(l (op l)
+	   (for-each-cdr op (cdr l)))))
 
 (add-method (map! (operation) op l . args)
   ((if (and (%list-arg? l) (= 0 (rest-length args)))
@@ -740,7 +757,7 @@
 
 
 
-; Unless there are zero arguments, calls to append that invoke
+; Unless there are zero arguments or one, calls to append that invoke
 ; the method for object will call the error handling system, which
 ; will force delayed values if necessary, or else report an error.
 
@@ -752,8 +769,13 @@
  	'()
  	(listify-args
  	 (lambda (args)
- 	   (bind ((#*fancy-references #t))
-	     (failed-funcall (cons x args))))
+	   ;; One argument is the result, whatever it is, as in R7RS:
+	   ;; (APPEND 3) is 3.
+	   (if (and (null? (cdr args))
+		    (not (subtype? (get-type (car args)) forcible)))
+	       (car args)
+	       (bind ((#*fancy-references #t))
+		 (failed-funcall (cons x args)))))
  	 . rest))))
 
 

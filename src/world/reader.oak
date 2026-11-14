@@ -110,6 +110,8 @@
 	       (aux list-top list-ending))
 	      ((eq? x the-dot-token)
 	       (cond
+		;; A dot first, ( . ARGS), is ARGS: the system's own
+		;; sources write (LAMBDA ( . ARGS) ...).
 		(closing-dot?
 		 (iterate aux ()
 		   (let ((x (subread stream)))

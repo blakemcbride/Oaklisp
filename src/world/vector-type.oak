@@ -29,9 +29,10 @@
 	      (let ((nmi (- (length self) 1)))
 		(bind ((#*print-level (and #*print-level (- #*print-level 1))))
 		  (iterate step ((i 0) (l #*print-length))
-		    (cond ((and l (= l 0))
+		    (cond ((> i nmi) #f)	; an empty vector has nothing to cut
+			  ((and l (= l 0))
 			   (write-string "..." stream))
-			  ((<= i nmi)
+			  (else
 			   (print (nth self i) stream)
 			   (cond ((< i nmi)
 				  (write-char stream #\space)

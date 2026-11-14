@@ -131,6 +131,9 @@
       (when (cddr l)
 	(read-cerror "Ignore the excess components."
 		"#~C~A is ill formed: too many components." char l))
+      (unless (or #*read-suppress
+		  (and (number? (car l)) (number? (cadr l))))
+	(read-error-signal "#~C~S is ill formed: not a list of two numbers." char l))
       (make-complex (car l) (cadr l)))))
 
 (define-hash-macro-char #\.
@@ -143,33 +146,38 @@
 	  `,s
 	  (eval s #*current-locale)))))
 
+;;; #B, #O, #D, #X and #nR read a number: #B102 is an error, not the
+;;; symbol 102.
+(define (read-radix-number stream base prefix)
+  (let ((x (bind ((#*input-base base))
+	     (read-after-prefix stream prefix))))
+    (unless (or (number? x) #*read-suppress)
+      (read-error-signal "~A~S is not a number in base ~D." prefix x base))
+    x))
+
 (define-hash-macro-char #\b
   (lambda (stream char arg)
     (when arg
       (signal cant-have-#-arg char arg))
-    (bind ((#*input-base 2))
-      (read-after-prefix stream "#B"))))
+    (read-radix-number stream 2 "#B")))
 
 (define-hash-macro-char #\o
   (lambda (stream char arg)
     (when arg
       (signal cant-have-#-arg char arg))
-    (bind ((#*input-base 8))
-      (read-after-prefix stream "#O"))))
+    (read-radix-number stream 8 "#O")))
 
 (define-hash-macro-char #\d
   (lambda (stream char arg)
     (when arg
       (signal cant-have-#-arg char arg))
-    (bind ((#*input-base 10))
-      (read-after-prefix stream "#D"))))
+    (read-radix-number stream 10 "#D")))
 
 (define-hash-macro-char #\x
   (lambda (stream char arg)
     (when arg
       (signal cant-have-#-arg char arg))
-    (bind ((#*input-base 16))
-      (read-after-prefix stream "#X"))))
+    (read-radix-number stream 16 "#X")))
 
 (define-hash-macro-char #\r
   (lambda (stream char arg)
@@ -177,8 +185,7 @@
       (cond ((null? arg)
 	     (aux (signal must-have-#-arg char arg)))
 	    (else
-	     (bind ((#*input-base arg))
-	       (read-after-prefix stream (format #f "#~DR" arg))))))))
+	     (read-radix-number stream arg (format #f "#~DR" arg)))))))
 
 (define-hash-macro-char #\(
   (lambda (stream char arg)

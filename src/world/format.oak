@@ -196,7 +196,7 @@
 
 ;;; A general way to define format control thingies:
 
-(define-instance format-control-table simple-vector 128)
+(define-instance format-control-table simple-vector 256)
 
 ;;; An unknown directive takes no argument: asking for one made
 ;;; (format #f "~^") report a nargs error against FORMATI1 rather than
@@ -206,7 +206,7 @@
 	       (lambda (the-list colon? atsign? char stream)
 		 (error "Unknown format control character ~C." char)))))
 
-  (dotimes (i 128)
+  (dotimes (i 256)
     (set! (nth format-control-table i) x)))
 
 (define (define-format-control char arg-count lamb)
@@ -328,7 +328,8 @@
 
 (define-format-control #\P 1
   (lambda (the-list colon? atsign? char stream arg)
-    (if (!= arg 1)
+    ;; Anything but 1 is plural, as in Common Lisp: a symbol too.
+    (if (not (eq? arg 1))
 	(write-char stream #\s))))
 
 (define-format-control #\! 1
