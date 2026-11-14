@@ -18,3 +18,25 @@ printf '%s' "$out" | grep -q '#T$' || fail "the world does not start in user-loc
 out=$(oak -- --eval "$(printf '(print (length "a\377b") standard-output)')" --exit 2>&1) || true
 echo "$out"
 printf '%s' "$out" | grep -q '3$' || fail "an argument with a 0xFF byte was misread"
+# Emulator options are whole numbers in range (IO-12): "1e6" was 1,
+# and a number too big for an int wrapped.
+for opt in '--size-heap 1e6' '--trace-gc 9' '--size-heap 99999999999999999999'; do
+  status=0
+  out=$("$OAKLISP" --batch --world "$OAKWORLD" $opt -- --exit 2>&1) || status=$?
+  echo "$out" | head -1
+  test "$status" != 0 || fail "$opt was accepted"
+  printf '%s' "$out" | grep -q 'requires a number from' || fail "no useful message for $opt"
+done
+# OAKLISP_OPTIONS is split as a shell splits words, so a quoted path
+# with a space in it is one word, and an unclosed quote is an error
+# (IO-12).
+world=$(cd "$(dirname "$OAKWORLD")" && pwd)/$(basename "$OAKWORLD")
+rm -rf 'smoke dir' && mkdir 'smoke dir' && ln -s "$world" 'smoke dir/w.bin'
+out=$(OAKLISP_OPTIONS="--world 'smoke dir/w.bin'" "$OAKLISP" --batch -- --eval '(print (* 6 7) standard-output)' --exit 2>&1) || true
+echo "$out"
+printf '%s' "$out" | grep -q '42$' || fail "a quoted path in OAKLISP_OPTIONS was split"
+rm -rf 'smoke dir'
+status=0
+out=$(OAKLISP_OPTIONS="--world 'unclosed" "$OAKLISP" --batch -- --exit 2>&1) || status=$?
+echo "$out"
+test "$status" != 0 || fail "an unclosed quote in OAKLISP_OPTIONS was accepted"

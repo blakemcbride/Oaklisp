@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <limits.h>
+#include <errno.h>
 #include <string.h>
 #include "oak-getopt.h"
 #include "config.h"
@@ -59,19 +60,98 @@ enum {
 };
 
 
+/* Parse a command line argument that must be a whole number from LO
+   to HI: all of it, so that 1e6 is an error rather than 1, and one
+   too big for a long is an error rather than a wrapped value (IO-12). */
+static long long
+ranged_arg(const char *arg, const char *what, long long lo, long long hi)
+{
+  char *end;
+  long long value;
+
+  errno = 0;
+  value = strtoll(arg, &end, 10);
+  if (end == arg || *end != '\0' || errno == ERANGE
+      || value < lo || value > hi)
+    {
+      fprintf(stderr, "Error (command line parser): %s requires a"
+	      " number from %lld to %lld, not \"%s\".\n",
+	      what, lo, hi, arg);
+      exit(EXIT_FAILURE);
+    }
+  return value;
+}
+
 /* Parse a command line argument that must be a positive integer. */
 static int
 positive_arg(char *arg, const char *what)
 {
-  int value = atoi(arg);
+  return (int)ranged_arg(arg, what, 1, INT_MAX);
+}
 
-  if (value <= 0)
+/* Split OAKLISP_OPTIONS into words as a shell would: blanks separate
+   them; '...' quotes everything up to the next ', "..." the same but
+   with \" and \\ inside it, and outside quotes \ takes the next
+   character as it is.  So a path with a space can be given. */
+static char **
+split_options(const char *s, int *countp)
+{
+  size_t len = strlen(s);
+  char *buf = xmalloc(2 * len + 1);
+  char **words = xmalloc((len / 2 + 2) * sizeof(char *));
+  int n = 0;
+
+  while (1)
     {
-      fprintf(stderr, "Error (command line parser): %s requires a"
-	      " positive argument, not \"%s\".\n", what, arg);
-      exit(EXIT_FAILURE);
+      bool in_word = false;
+
+      while (*s == ' ' || *s == '\t' || *s == '\n')
+	s++;
+      if (*s == '\0')
+	break;
+      words[n++] = buf;
+      while (*s != '\0' && (in_word || !(*s == ' ' || *s == '\t'
+					  || *s == '\n')))
+	{
+	  if (*s == '\'')
+	    {
+	      for (s++; *s != '\''; s++)
+		{
+		  if (*s == '\0')
+		    goto unterminated;
+		  *buf++ = *s;
+		}
+	      s++;
+	    }
+	  else if (*s == '"')
+	    {
+	      for (s++; *s != '"'; s++)
+		{
+		  if (*s == '\0')
+		    goto unterminated;
+		  if (*s == '\\' && (s[1] == '"' || s[1] == '\\'))
+		    s++;
+		  *buf++ = *s;
+		}
+	      s++;
+	    }
+	  else if (*s == '\\' && s[1] != '\0')
+	    {
+	      *buf++ = s[1];
+	      s += 2;
+	    }
+	  else
+	    *buf++ = *s++;
+	}
+      *buf++ = '\0';
     }
-  return value;
+  *countp = n;
+  return words;
+
+ unterminated:
+  fprintf(stderr, "Error (command line parser): OAKLISP_OPTIONS has a"
+	  " quote that is not closed.\n");
+  exit(EXIT_FAILURE);
 }
 
 
@@ -235,19 +315,14 @@ parse_cmd_line(int argc, char **argv)
 
     if (env != NULL && *env != '\0')
       {
-	char *copy = xmalloc(strlen(env) + 1);
 	char **nargv;
-	char *s;
-	int n = 0, i, j = 0;
+	int n, i, j = 0;
+	char **words = split_options(env, &n);
 
-	strcpy(copy, env);
-	for (s = strtok(copy, " \t\n"); s != NULL; s = strtok(NULL, " \t\n"))
-	  n++;
-	strcpy(copy, env);
 	nargv = xmalloc((size_t)(argc + n + 1) * sizeof(char *));
 	nargv[j++] = argv[0];
-	for (s = strtok(copy, " \t\n"); s != NULL; s = strtok(NULL, " \t\n"))
-	  nargv[j++] = s;
+	for (i = 0; i < n; i++)
+	  nargv[j++] = words[i];
 	for (i = 1; i < argc; i++)
 	  nargv[j++] = argv[i];
 	nargv[j] = NULL;
@@ -328,8 +403,9 @@ parse_cmd_line(int argc, char **argv)
 	  break;
 
 	case DUMP_BASE_ARG:
-	  dump_flag = true;
-	  dump_base = atoi(optarg);
+	  /* The format of a dump --dump asks for; alone it dumps
+	     nothing (IO-12). */
+	  dump_base = (int)ranged_arg(optarg, "--dump-base", 0, INT_MAX);
 	  /* Base 10 is not supported: ascii worlds are read back with
 	     "%llx", so a decimal dump could never be reloaded. */
 	  if (dump_base != 2 && dump_base != 16)
@@ -342,7 +418,7 @@ parse_cmd_line(int argc, char **argv)
 	  break;
 
 	case PREDUMP_GC_ARG:
-	  gc_before_dump = atoi(optarg);
+	  gc_before_dump = ranged_arg(optarg, "--predump-gc", 0, 1) != 0;
 	  break;
 
 	case GC_THREADS_ARG:
@@ -351,18 +427,13 @@ parse_cmd_line(int argc, char **argv)
 
 	case HEAP_ARG:
 	  {
-	    long kbytes = atol(optarg);
-
 	    /* Unlike the other size switches this one is scaled and
 	       stored in a size_t, so a negative or absurd argument
 	       would turn into a huge unsigned allocation request. */
-	    if (kbytes <= 0 || kbytes > (long)(SIZE_MAX / 1024))
-	      {
-		fprintf(stderr, "Error (command line parser): --size-heap"
-			" requires a positive argument, not \"%s\".\n",
-			optarg);
-		exit(EXIT_FAILURE);
-	      }
+	    long long hi = (SIZE_MAX / 1024 > (unsigned long long)LLONG_MAX
+			    ? LLONG_MAX : (long long)(SIZE_MAX / 1024));
+	    long long kbytes = ranged_arg(optarg, "--size-heap", 1, hi);
+
 	    original_newspace_size = 1024 * (size_t)kbytes;
 	  }
 	  break;
@@ -385,7 +456,7 @@ parse_cmd_line(int argc, char **argv)
 	  break;
 
 	case VERBOSE_GC_ARG:
-	  trace_gc = atoi(optarg);
+	  trace_gc = (int)ranged_arg(optarg, "--trace-gc", 0, 3);
 	  break;
 
 	case HELP_ARG:

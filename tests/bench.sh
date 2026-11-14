@@ -56,8 +56,7 @@ while test $# -gt 0; do
   esac
 done
 
-workdir=${TMPDIR:-/tmp}/oaklisp-bench.$$
-mkdir -p "$workdir" || exit 1
+workdir=$(mktemp -d "${TMPDIR:-/tmp}/oaklisp-bench.XXXXXX") || exit 1
 trap 'rm -rf "$workdir"' 0
 
 if test -n "$parallel"; then
