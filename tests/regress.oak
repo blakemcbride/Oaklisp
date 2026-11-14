@@ -251,9 +251,43 @@
 	(loop (+ a 1) b c d e f g h i j k l m n o p))))
 (check "BC-5 sixteen loop variables" (rg-bc5-loop) 123)
 
+;;; IO-6: a weak pointer slot handed out again is at its next
+;;; generation, so the number OBJECT-HASH gave an object since
+;;; collected names no other object (it answered the slot's next one).
+(define (rg-io6-hashes k n)
+  (let ((v (make simple-vector n)))
+    (dotimes (i n) (set! (nth v i) (object-hash (list k i))))
+    v))
+(define (rg-io6-clashes)
+  (let ((old (rg-io6-hashes 'old 50)))
+    (%gc)
+    (%gc)
+    (let ((new (rg-io6-hashes 'new 50))
+	  (clashes 0))
+      (dotimes (i 50)
+	(let ((x (object-unhash (nth old i))))
+	  (if (and x (not (equal? x (list 'old i))))
+	      (set! clashes (+ clashes 1))))
+	(dotimes (j 50)
+	  (if (= (nth old i) (nth new j))
+	      (set! clashes (+ clashes 1)))))
+      clashes)))
+(check "IO-6 an old weak pointer names no other object" (rg-io6-clashes) 0)
+
 ;;; BC-7: a named LET's inits see the binding outside it, not the loop.
 (check "BC-7 named let inits see the outer binding"
        (let ((rg-f (lambda () 'g)))
 	 (let rg-f ((x (rg-f))) x))
        'g)
+
+;;; BC-8: CATCH, PUSH and UNTIL bind no name the program might use.
+(check "BC-8 macros capture no names"
+       (list (catch val (+ 1 (val 5)))
+	     (let ((cell (list '())) (loc 'item))
+	       (push (car cell) loc)
+	       cell)
+	     (let ((fn 0) (n 0))
+	       (until (> n 2) (set! n (+ n 1)) (set! fn (+ fn 1)))
+	       fn))
+       '(5 ((item)) 3))
 

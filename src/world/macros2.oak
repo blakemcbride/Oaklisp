@@ -96,8 +96,11 @@
 (define-syntax (push location expr)
   (if (symbol? location)
       `(set! ,location (cons ,expr ,location))
-      `(let ((loc (make-locative ,location)))
-	 (set! (contents loc) (cons ,expr (contents loc))))))
+      (let ((loc (genvar)) (val (genvar)))
+	;; EXPR is evaluated where LOC is not bound, as SET! would.
+	`(let* ((,val ,expr)
+		(,loc (make-locative ,location)))
+	   (set! (contents ,loc) (cons ,val (contents ,loc)))))))
 
 
 (define-syntax (pop location)

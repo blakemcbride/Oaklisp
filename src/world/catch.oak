@@ -120,9 +120,10 @@
       ,@body)))
 
 (define-syntax (catch v . body)
-  `(native-catch ,v
-     (let ((,v (lambda (val) (throw ,v val))))
-       ,@body)))
+  (let ((val (genvar)))
+    `(native-catch ,v
+       (let ((,v (lambda (,val) (throw ,v ,val))))
+	 ,@body))))
 
 
 

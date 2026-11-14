@@ -52,10 +52,11 @@
 (set! #*fancy-references #t)
 
 (define-syntax (until test . body)
-  `(labels ((fn (lambda ()
-	       ,@body
-	       (if ,test #t (fn)))))
-     (fn)))
+  (let ((fn (genvar)))
+    `(labels ((,fn (lambda ()
+		    ,@body
+		    (if ,test #t (,fn)))))
+       (,fn))))
 
 ;;; process.oak
 
