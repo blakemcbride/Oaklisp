@@ -62,8 +62,10 @@
 (define-instance list-type list-supertype '() (list sequence))
 
 (add-method (make (list-supertype) self len initial-element)
+  (when (negative? len)
+    (error "A list of the negative length ~S." len))
   (iterate aux ((l '()) (i len))
-    (if (zero? i) l
+    (if (< i 1) l
 	(aux (cons initial-element l) (- i 1)))))
 
 (define-instance pair type '() (list list-type))

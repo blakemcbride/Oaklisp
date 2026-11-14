@@ -65,6 +65,8 @@
 
 
 (define (fact n)
+  (when (negative? n)
+    (error "FACT of the negative number ~S." n))
   (iterate next ((n n)(tree '()))
     (if (zero? n)
 	(multiply-tree tree)

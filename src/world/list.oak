@@ -27,10 +27,14 @@
 
 
 (define (iota n)
+  (when (negative? n)
+    (error "IOTA of the negative count ~S." n))
   (iterate step ((i n)(l '()))
-    (if (zero? i) l (step (- i 1) (cons i l)))))
+    (if (< i 1) l (step (- i 1) (cons i l)))))
 
 (define (iota0 n)
+  (when (negative? n)
+    (error "IOTA0 of the negative count ~S." n))
   (iterate step ((i (- n 1)) (l '()))
     (if (< i 0) l (step (- i 1) (cons i l)))))
 
