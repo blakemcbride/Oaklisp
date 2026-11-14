@@ -30,6 +30,27 @@
 (define (write-file file obj)
   (write-file-with-header file #f obj))
 
+;;; The printer and reader settings a file the system writes for itself
+;;; to read back (an .oa, an .ois) is written and read under, whatever
+;;; the program has set: under #*PRINT-RADIX 16 a constant 16 was
+;;; written 10, under #*COMPLEX-DISPLAY-STYLE I-NOTATION #C(1 2) as 1+2i,
+;;; which reads back as a symbol, and under #*INPUT-BASE 16 a 10 was
+;;; read back as 16 (LIB-4, NC-7).
+
+(define (call-with-standard-print-settings thunk)
+  (bind ((#*print-level #f)
+	 (#*print-length #f)
+	 (#*print-radix 10)
+	 (#*print-escape #t)
+	 (#*symbol-slashification-style 't-compatible)
+	 (#*fraction-display-style 'normal)
+	 (#*complex-display-style 'structure))
+    (thunk)))
+
+(define (call-with-standard-io-settings thunk)
+  (bind ((#*input-base 10))
+    (call-with-standard-print-settings thunk)))
+
 ;;; HEADER, if not #f, is a string written as the first line of the
 ;;; file.  It is used for the ";oaklisp-bytecode ..." line of .oa files.
 
@@ -41,13 +62,7 @@
       (when header
 	(write-string header s)
 	(write-char s #\newline))
-      (bind ((#*print-level #f)
-	     (#*print-length #f)
-	     (#*print-radix 10)
-	     (#*print-escape #t)
-	     (#*symbol-slashification-style 't-compatible)
-	     (#*fraction-display-style 'normal))
-	(print obj s))))
+      (call-with-standard-io-settings (lambda () (print obj s)))))
   #f)
 
 ;;; Rename a file, answering #T if it worked and #F if it did not.  The

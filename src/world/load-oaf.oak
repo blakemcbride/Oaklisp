@@ -144,6 +144,10 @@
 
 
 (define (read-oaf-list stream)
+  (call-with-standard-io-settings
+   (lambda () (read-oaf-list-aux stream))))
+
+(define (read-oaf-list-aux stream)
   (read-list-using-functions
    stream
    (list read

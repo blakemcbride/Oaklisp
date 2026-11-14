@@ -36,4 +36,15 @@ oak -- --target bc4-32 --exit >/dev/null 2>&1 && fail "bc4-32 accepted"
 oak -- --target bc2-32 --compile compile-me --exit >/dev/null 2>&1 || fail "bc2-32 compile failed"
 # Bad target names are rejected.
 oak -- --target bc9-64 --exit >/dev/null 2>&1 && fail "bad --target accepted"
+# An object is written and read the same whatever the printer and
+# reader settings (LIB-4: under #*COMPLEX-DISPLAY-STYLE I-NOTATION a
+# complex constant was written 1+2i and read back a symbol, and under
+# #*INPUT-BASE 16 a 1000 read back as 4096 and a symbol FACE as 64206).
+echo "(define (lib4-constants) (list #c(1 2) 1000 'face))" > lib4.oak
+oak -- --eval "(set! #*complex-display-style 'i-notation)" --compile lib4 --exit >/dev/null 2>&1 \
+  || fail "lib4 did not compile"
+out=$(oak -- --eval '(set! #*input-base 16)' --load lib4 \
+  --eval '(print (lib4-constants) standard-output)' --exit 2>&1)
+printf '%s' "$out" | grep -q '(#C(1 2) 1000 FACE)$' \
+  || { printf '%s\n' "$out" | tail -2; fail "lib4's constants came back changed"; }
 echo "compile test passed"
