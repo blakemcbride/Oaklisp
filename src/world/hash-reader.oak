@@ -222,17 +222,32 @@
 		   (aux level c))))
 	    (else (aux level (read-char stream)))))))
 
+;;; #T and #F, or R7RS's #TRUE and #FALSE: the rest of the token is
+;;; read, so that #TRUE is not #T followed by the symbol RUE.
+
+(define (read-boolean-rest stream char rest value)
+  (iterate aux ((chars '()))
+    (let ((c (peek-char stream)))
+      (if (and (not (eq? c the-eof-token))
+	       (eq? (%vref/ci standard-read-table c) 'constituent))
+	  (aux (cons (upcase (read-char stream)) chars))
+	  (let ((chars (reverse chars)))
+	    (if (or (null? chars) (equal? chars rest) #*read-suppress)
+		value
+		(read-error-signal "#~C~A is not a boolean."
+				   char (#^string chars))))))))
+
 (define-hash-macro-char #\T
   (lambda (stream char arg)
     (when arg
       (signal cant-have-#-arg char arg))
-    #t))
+    (read-boolean-rest stream char '(#\R #\U #\E) #t)))
 
 (define-hash-macro-char #\F
   (lambda (stream char arg)
     (when arg
       (signal cant-have-#-arg char arg))
-    nil))
+    (read-boolean-rest stream char '(#\A #\L #\S #\E) nil)))
 
 ;;; For some T compatibility, this code deals with #[symbol "..."], and could
 ;;; be augmented to understand similar constructs like #57[code-vector ...].

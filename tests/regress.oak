@@ -309,3 +309,10 @@
        (rg-caught (lambda () (#^string '(1 2 3))))
        'caught)
 
+;;; LIB-6: #TRUE and #FALSE are booleans, and #TRU is an error.
+(define (rg-read s) (read (make string-input-stream s)))
+(check "LIB-6 #true and #false"
+       (list (rg-read "(#true #false #t #f)")
+	     (rg-caught (lambda () (rg-read "#tru"))))
+       '((#t #f #t #f) caught))
+
