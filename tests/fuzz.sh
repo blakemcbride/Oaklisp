@@ -50,7 +50,9 @@ run_one() {
        --eval "(bind ((#*compiler-noisiness 0)) ($how system-locale \"p\"))" --exit \
        > compile.log 2>&1)
     if test ! -f "$d/$m/p.oa"; then fail="$fail $m(compile)"; continue; fi
-    if test $m = nat && test ! -f "$d/$m/p.so"; then continue; fi
+    # No module beside a native object is a C compile that failed:
+    # the .oa then runs all bytecode, so it would pass for nothing.
+    if test $m = nat && test ! -f "$d/$m/p.so"; then fail="$fail nat(cc)"; continue; fi
     (cd "$d/$m" && limit 300 "$OAKLISP" --batch --size-heap 128 $FUZZOPTS --world "$OAKWORLD" -- \
        --locale system-locale --load p --exit > ../$m.out 2>&1)
     results "$d/$m.out" > "$d/$m.res"
