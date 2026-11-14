@@ -415,6 +415,13 @@ if ((highcrap != 0x0) && (highcrap != 0x7)) {code;} }
 
 
 
+/* The largest object the ALLOCATE and VLEN-ALLOCATE instructions
+   make, in refs: beyond it the byte counts the collectors work out
+   could wrap (GC-7: a region of 2^61 words mapped as a few bytes, or
+   xmalloc asked for nothing), so a bigger request traps as a bad
+   length does. */
+#define OAK_MAX_ALLOC_WORDS ((intptr_t)(SIZE_MAX / sizeof(ref_t) / 4))
+
 /* This is used to allocate some storage.  It calls gc when necessary. */
 
 #define ALLOCATE(p, words, reason)			\

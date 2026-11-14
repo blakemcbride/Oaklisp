@@ -143,7 +143,8 @@ oak_rt_allocate(ref_t ** spp)
   ref_t *p, *fill, *end;
   size_t alloc_len;
 
-  if (!TAG_IS(y, INT_TAG) || REF_TO_INT(y) < 1)
+  if (!TAG_IS(y, INT_TAG) || REF_TO_INT(y) < 1
+      || REF_TO_INT(y) > OAK_MAX_ALLOC_WORDS)
     return false;
   alloc_len = (size_t)REF_TO_INT(y);
   value_stack.sp = sp;
@@ -166,7 +167,8 @@ oak_rt_vlen_allocate(ref_t ** spp)
   ref_t *p, *fill, *end;
   size_t alloc_len;
 
-  if (!TAG_IS(y, INT_TAG) || REF_TO_INT(y) < 2)
+  if (!TAG_IS(y, INT_TAG) || REF_TO_INT(y) < 2
+      || REF_TO_INT(y) > OAK_MAX_ALLOC_WORDS)
     return false;
   alloc_len = (size_t)REF_TO_INT(y);
   value_stack.sp = sp;

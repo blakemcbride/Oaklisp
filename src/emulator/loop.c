@@ -828,7 +828,8 @@ loop(ref_t initial_tos)
 		   zero length would write one word past the allocation and
 		   a negative one would rewind the allocation pointer, so
 		   both have to trap instead. */
-		TRAP1_IF(REF_TO_INT(y) < 1, 2);
+		TRAP1_IF(REF_TO_INT(y) < 1
+			 || REF_TO_INT(y) > OAK_MAX_ALLOC_WORDS, 2);
 		alloc_len = (size_t)REF_TO_INT(y);
 
 		ALLOCATE1(p, alloc_len,
@@ -1105,7 +1106,8 @@ loop(ref_t initial_tos)
 	      CHECKTAG1(y, INT_TAG, 2);
 	      /* A variable length object needs room for its type slot and
 		 its length slot, so lengths below 2 have to trap. */
-	      TRAP1_IF(REF_TO_INT(y) < 2, 2);
+	      TRAP1_IF(REF_TO_INT(y) < 2
+		       || REF_TO_INT(y) > OAK_MAX_ALLOC_WORDS, 2);
 	      {
 		ref_t *p;
 		size_t alloc_len = (size_t)REF_TO_INT(y);
