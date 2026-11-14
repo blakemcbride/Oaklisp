@@ -2523,7 +2523,13 @@ loop(ref_t initial_tos)
  arg1_tt:
   /**************/
 
+  /* X, the operand every TRAP1 site has popped, is in no root until it
+     is pushed, and the flush allocates, which can be a safepoint: a
+     bignum operand trapping at a buffer's edge as a collection began
+     was freed (mark-sweep) or left stale (copying) (IN-3). */
+  GC_MEMORY(x);
   CHECKVAL_PUSH(3);
+  GC_RECALL(x);
   PUSHVAL_NOCHECK(x);
 
   /*************/
