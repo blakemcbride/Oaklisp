@@ -95,8 +95,10 @@
 ;;; NOTE This is not optimal.  We could use make to make an empty list and
 ;;; then fill it with an iterate, avoiding all these funcalls.
 
-;;; Bounded the way EQUAL? below is, and for the same reason: copying a
-;;; circular list never finishes.  The budget is threaded through an
+;;; Bounded the way LENGTH is (conses.oak), and for the same reason:
+;;; copying a circular list never finishes.  Past the budget, a list with
+;;; no cycle ahead is copied on with the count at -1, which never reaches
+;;; zero again.  The budget is threaded through an
 ;;; operation rather than tested with a PAIR? call at every node so that
 ;;; the tail of an improper list still gets whatever COPY method its own
 ;;; type provides.
@@ -107,9 +109,8 @@
   (copy self))
 
 (add-method (%copy-bounded (pair) self n)
-  (if (zero? n)
-      (error "COPY gave up after ~D elements; the list may be circular."
-	     *circular-list-limit*)
+  (if (and (zero? n) (%cdr-circular? self))
+      (error "COPY of a circular list.")
       (cons (car self) (%copy-bounded (cdr self) (- n 1)))))
 
 (add-method (copy (pair) self)
@@ -124,43 +125,50 @@
 ;;; EQUAL?
 
 ;;; Descending into circular structure would not terminate -- two
-;;; distinct but equal circular lists never diverge -- so the recursion
+;;; distinct but equal circular lists never diverge -- so the descent
 ;;; is bounded.  R3RS leaves the circular case undefined; signalling
-;;; beats spinning.  The budget is spent one unit per pair descended
-;;; through, in either the CAR or the CDR direction, so it also caps
-;;; comparisons of enormous acyclic lists; raise it if that ever
-;;; matters.
+;;; beats spinning.  Two budgets: DEPTH, levels of descent through
+;;; cars, which a cycle through a car spends and which bounds the
+;;; recursion, and STEPS, pairs walked along the cdrs of one list, which
+;;; once spent looks for a cycle ahead as LENGTH does (conses.oak) and,
+;;; finding none, goes on at -1.  One budget spent in both directions
+;;; refused every list longer than the limit (LIB-3).
 
 (define *equal-depth-limit* 1000000)
 
-;;; This is EQUAL? with the budget threaded through it, so the type
+;;; This is EQUAL? with the budgets threaded through it, so the type
 ;;; dispatch that decides whether to descend is the operation's own
 ;;; rather than an extra PAIR? test at every node.
 
 (define-instance %equal-bounded? operation)
 
-(add-method (%equal-bounded? (object) x y depth)
+(add-method (%equal-bounded? (object) x y depth steps)
   (equal? x y))
 
-(add-method (%equal-bounded? (pair) x y depth)
+(add-method (%equal-bounded? (pair) x y depth steps)
   (or (eq? x y)
       (and (pair? y)
-	   (if (zero? depth)
-	       (error "EQUAL? gave up after ~D levels; the structure may be circular."
-		      *equal-depth-limit*)
-	       (let ((d (- depth 1))
-		     (xa (car x))
-		     (ya (car y)))
-		 ;; The EQ? tests are just a fast path around the method
-		 ;; lookup for the leaves, which are usually immediates.
-		 (and (or (eq? xa ya) (%equal-bounded? xa ya d))
-		      (let ((xd (cdr x))
-			    (yd (cdr y)))
-			(or (eq? xd yd)
-			    (%equal-bounded? xd yd d)))))))))
+	   (cond ((zero? depth)
+		  (error "EQUAL? gave up after ~D levels; the structure may be circular."
+			 *equal-depth-limit*))
+		 ((and (zero? steps) (%cdr-circular? x))
+		  (error "EQUAL? of a circular list."))
+		 (else
+		  (let ((xa (car x))
+			(ya (car y)))
+		    ;; The EQ? tests are just a fast path around the
+		    ;; method lookup for the leaves, which are usually
+		    ;; immediates.
+		    (and (or (eq? xa ya)
+			     (%equal-bounded? xa ya (- depth 1)
+					      *circular-list-limit*))
+			 (let ((xd (cdr x))
+			       (yd (cdr y)))
+			   (or (eq? xd yd)
+			       (%equal-bounded? xd yd depth (- steps 1)))))))))))
 
 (add-method (equal? (pair) x y)
-  (%equal-bounded? x y *equal-depth-limit*))
+  (%equal-bounded? x y *equal-depth-limit* *circular-list-limit*))
 
 (add-method (equal? (object) x y)
   (eq? x y))
@@ -503,9 +511,8 @@
   ;; Bounded like LENGTH and COPY; a circular list has no reverse.
   (iterate aux ((new '()) (old self) (n *circular-list-limit*))
     (cond ((null? old) new)
-	  ((zero? n)
-	   (error "REVERSE gave up after ~D elements; the list may be circular."
-		  *circular-list-limit*))
+	  ((and (zero? n) (%cdr-circular? old))
+	   (error "REVERSE of a circular list."))
 	  (else (aux (cons (car old) new) (cdr old) (- n 1))))))
 
 (add-method (reverse! (list-type) self)

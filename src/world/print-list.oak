@@ -40,10 +40,12 @@
 ;;; #*PRINT-LENGTH bounds the cdr walk in PRINT-LIST-END, but its
 ;;; default is #f and only the REPL and the file loader bind it, so a
 ;;; program printing its own structures has nothing between it and a
-;;; circular list.  This is the backstop, the same one EQUAL? carries in
-;;; mapping.oak: set high enough never to touch a list anyone means to
-;;; print, and an error rather than a silent "..." , since truncating
-;;; would make the printer lie about lists it can print perfectly well.
+;;; circular list.  This is the backstop, the same one LENGTH carries in
+;;; conses.oak: past the budget, a list with no cycle ahead is printed
+;;; on with the budget at -1 (LIB-3: every list longer than the budget
+;;; was refused), and a circular one is an error rather than a silent
+;;; "...", since truncating would make the printer lie about lists it
+;;; can print perfectly well.
 
 (define *print-length-limit* 1000000)
 
@@ -94,9 +96,8 @@
   (cond ((and len (= len 0))
 	 (write-string "..." stream)
 	 (write-string ending stream))
-	((zero? budget)
-	 (error "PRINT gave up after ~D elements; the list may be circular."
-		*print-length-limit*))
+	((and (zero? budget) (%cdr-circular? self))
+	 (error "PRINT of a circular list."))
 	(else
 	 (print (car self) stream)
 	 (print-list-end (cdr self) #f (and len (- len 1)) (- budget 1)

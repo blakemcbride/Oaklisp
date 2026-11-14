@@ -201,3 +201,42 @@
 	   (present? tb (#^character (modulo i 256))))
 	 (< (- (object-hash (list 'rg-lib2-b)) before) 100))
        #t)
+
+;;; LIB-3: LENGTH, REVERSE, COPY, EQUAL? and PRINT walk a proper list
+;;; of any length (they gave up past a million elements), and still
+;;; refuse a circular one.  Past the length the report gave, the walks
+;;; are tried with their budgets cut to 100, which is cheaper than
+;;; lists of millions and runs the same code.
+(check "LIB-3 a list longer than the budget has a length"
+       (length (iota0 1100000)) 1100000)
+(define (rg-lib3-small thunk)
+  (let ((c *circular-list-limit*)
+	(p *print-length-limit*))
+    (set! *circular-list-limit* 100)
+    (set! *print-length-limit* 100)
+    (let ((v (thunk)))
+      (set! *circular-list-limit* c)
+      (set! *print-length-limit* p)
+      v)))
+(check "LIB-3 lists longer than the budgets"
+       (rg-lib3-small
+	(lambda ()
+	  (let* ((l (iota0 250))
+		 (c (copy l)))
+	    (list (length l) (car (reverse l)) (length c) (equal? l c)
+		  (length (format #f "~S" l))))))
+       '(250 249 250 #t 891))
+(check "LIB-3 circular lists are still errors"
+       (rg-lib3-small
+	(lambda ()
+	  (let ((c (list 1 2 3))
+		(d (list 1 2 3)))
+	    (set! (cdr (cddr c)) c)
+	    (set! (cdr (cddr d)) d)
+	    (map (lambda (thunk) (rg-caught thunk))
+		 (list (lambda () (length c))
+		       (lambda () (reverse c))
+		       (lambda () (copy c))
+		       (lambda () (equal? c d))
+		       (lambda () (format #f "~S" c)))))))
+       '(caught caught caught caught caught))

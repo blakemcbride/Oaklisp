@@ -168,13 +168,33 @@
 
 ;;; A circular list has no length, no reverse and no copy, and the walk
 ;;; that looks for one does not terminate.  R3RS leaves the case
-;;; undefined, so giving up loudly beats spinning; EQUAL? and PRINT
-;;; already bound themselves the same way.  The budget is one unit per
-;;; element, so it also caps a walk over an enormous acyclic list; raise
-;;; it if that ever matters.  See *EQUAL-DEPTH-LIMIT* in mapping.oak,
-;;; which is the same idea measured in levels of descent.
+;;; undefined, so an error beats spinning.  The walks count elements;
+;;; one that passes *CIRCULAR-LIST-LIMIT* looks once for a cycle ahead
+;;; (%CDR-CIRCULAR?) and either signals or goes on without counting, so
+;;; a proper list of any length is walked, at the cost of one extra pass
+;;; over what is left past the limit (LIB-3: they gave up on every list
+;;; longer than the limit).  EQUAL? and PRINT do the same; see
+;;; *EQUAL-DEPTH-LIMIT* in mapping.oak for the descent through cars.
 
 (define *circular-list-limit* 1000000)
+
+;;; Whether following the cdrs from X comes back to a pair already
+;;; passed: Floyd's tortoise and hare.
+
+(define (%cdr-circular? x)
+  (iterate aux ((slow x) (fast x))
+    (and (pair? fast)
+	 (let ((fast (cdr fast)))
+	   (and (pair? fast)
+		(let ((fast (cdr fast))
+		      (slow (cdr slow)))
+		  (or (eq? fast slow)
+		      (aux slow fast))))))))
+
+;;; The length of L, known not to be circular, plus N.
+
+(define (%acyclic-length l n)
+  (if (null? l) n (%acyclic-length (cdr l) (+ n 1))))
 
 (add-method (length (list-type) inlist)
 
@@ -184,8 +204,9 @@
 		  ;; COUNT only advances here, so this is the one place
 		  ;; the budget has to be looked at.
 		  ((> count *circular-list-limit*)
-		   (error "LENGTH gave up after ~D elements; the list may be circular."
-			  count))
+		   (if (%cdr-circular? remaining)
+		       (error "LENGTH of a circular list.")
+		       (%acyclic-length remaining (+ 7 count))))
 		  (else (loop0 (cdr remaining) (+ 8 count)))))
 	   ((loop6 remaining count)
 	    (if (null? remaining) (+ 6 count) (loop7 (cdr remaining) count)))
