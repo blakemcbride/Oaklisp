@@ -93,9 +93,14 @@ Options:
   hand.  Calls resolve statically across files and into the runtime,
   small functions inline across files, and type inference flows
   cross-file.  Every static call is guarded, so a redefined global
-  falls back to the generic path; only the resolution of *generic*
-  operations assumes the closed world this flag declares — no new
-  methods at run time on the operations it resolves.
+  falls back to the generic path, except where a small function is
+  inlined: an inlined body has no guard, so only a global that no
+  file of the program defines twice, assigns or passes around is
+  inlined, and a redefinition at run time (an `eval` under
+  `--interpreter`) does not reach the places it was inlined into.
+  That, and the resolution of *generic* operations, assume the closed
+  world this flag declares — no new methods at run time on the
+  operations it resolves.
 - `--ir` — the C-locals lowering: within trap-free stretches, values
   live in C variables instead of the value stack.  Opt-in; combines
   with `-w`.
