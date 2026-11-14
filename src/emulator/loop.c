@@ -2486,7 +2486,9 @@ loop(ref_t initial_tos)
 
   /* clear signal */
   /*signal_poll_flag = 0;*/
-  if (signal_poll_flag) {
+  /* Thread 0's only, as POLL_USER_SIGNALS has it: another thread here
+     for its alarm took the user's interrupt as its own (IN-5). */
+  if (signal_poll_flag THREADY(&& my_index == 0)) {
     /* We notify Oaklisp of the user trap by telling it that a noop
        instruction failed.  The Oaklisp trap code must be careful to
        return nothing extra on the stack, and to restore NARGS
