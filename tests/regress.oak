@@ -304,3 +304,8 @@
 	 (case n ((1180591620717411303424) 'big) (else 'no)))
        'big)
 
+;;; LIB-5: FILL-STRING takes only characters.
+(check "LIB-5 a string of non-characters is an error"
+       (rg-caught (lambda () (#^string '(1 2 3))))
+       'caught)
+
