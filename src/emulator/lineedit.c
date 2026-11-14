@@ -68,7 +68,10 @@ oak_note_putc(int c, FILE *f)
 int
 oak_getc(FILE *f)
 {
-  if (f != stdin || no_line_editing || !ISATTY(stdin))
+  /* Readline echoes and redraws on stdout: with stdout sent to a file
+     the typing would be invisible on the terminal and the file would
+     get the echo and the escape codes (IO-8). */
+  if (f != stdin || no_line_editing || !ISATTY(stdin) || !ISATTY(stdout))
     return getc(f);
 
   if (line == NULL)
