@@ -89,7 +89,7 @@
     (cond ((eq? s 'and) (every? feature? (cdr x)))
 	  ((eq? s 'or) (any? feature? (cdr x)))
 	  ((eq? s 'not)
-	   (when (not (null? (cddr x)))
+	   (unless (and (pair? (cdr x)) (null? (cddr x)))
 	     (read-error-signal "~S is a bad feature specifier, as not only takes one argument."
 		    x))
 	   (not (feature? (second x))))
