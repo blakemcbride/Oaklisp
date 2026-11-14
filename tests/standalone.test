@@ -200,6 +200,16 @@ out=$(OAKWORLD=/nonexistent ./nc7-x) || fail "nc7-x exited nonzero"
 test "$out" = 16 || fail "nc7-x printed '$out', wanted 16"
 echo "ok nc7-x (whole program, an earlier source's print radix)"
 
+# A quoted list a function inlined from another file returns is the
+# one object (NC-6: the summary's printed copy).
+printf "(define (nc6-k) '(a b))\n(define nc6-orig (nc6-k))\n" > nc6-a.oak
+echo '(print (eq? (nc6-k) nc6-orig) standard-output)' > nc6-b.oak
+"$OAKC" -w nc6-a.oak nc6-b.oak -o nc6-x >oakc.log 2>&1 \
+  || { cat oakc.log; fail "oakc -w failed for nc6-x"; }
+out=$(OAKWORLD=/nonexistent ./nc6-x) || fail "nc6-x exited nonzero"
+test "$out" = "#T" || fail "nc6-x printed '$out', wanted #T"
+echo "ok nc6-x (whole program, an inlined quoted list)"
+
 # With threads: the thread API program (less its loads of the
 # examples) as straight C, its OS threads running the native call
 # driver.

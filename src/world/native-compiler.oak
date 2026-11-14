@@ -250,6 +250,21 @@
 		 ((memq (car (car l)) native-inline-ops) (aux (cdr l)))
 		 (else #f))))))
 
+;;; A body in a summary is printed and read back, so a constant in it
+;;; would come back a copy: (EQ? (F) (F)) false of an F returning a
+;;; quoted list from another file.  A body spliced into another block
+;;; of its own file copies its constants too, since each block's
+;;; constants are its own objects once the .oa is read.  So only bodies
+;;; whose constants read back as themselves travel or inline.
+
+(define (native-body-travels? ai)
+  (every? (lambda (i)
+	    (or (not (eq? (car i) 'load-imm))
+		(let ((c (cadr i)))
+		  (or (symbol? c) (fixnum? c) (char? c)
+		      (eq? c #t) (null? c)))))
+	  (cdr ai)))
+
 (define (native-summary-body g)
   (iterate aux ((l #*native-summaries))
     (cond ((null? l) #f)
@@ -269,7 +284,7 @@
 	      (ai (cond (own (native-inlinable-body (caddr own)))
 			(else (let ((e (native-summary-body g)))
 				(and e (cdr e)))))))
-	 (and ai (eq? (car ai) nargs) (cdr ai)))))
+	 (and ai (eq? (car ai) nargs) (native-body-travels? ai) (cdr ai)))))
 
 ;;; Fresh names for a spliced body's labels, so two splices of one
 ;;; body cannot collide.
@@ -2134,7 +2149,7 @@
 		      acc
 		      (let ((ai (native-inlinable-body (caddr (car l)))))
 			(aux (cdr l)
-			     (if ai
+			     (if (and ai (native-body-travels? ai))
 				 (cons (cons (car (car l)) ai) acc)
 				 acc)))))))
 	 s)
