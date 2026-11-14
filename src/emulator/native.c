@@ -588,13 +588,43 @@ oak_native_resolve(ref_t seg)
 }
 
 /* Build NAME.so from NAME.c. */
+/* NAME as one shell word: in single quotes, each quote in it written
+   '\'', and ./ before a leading - so the compiler takes it for a file.
+   Pasted between bare quotes, a name with a quote in it broke the
+   command (the module silently stayed bytecode), and a crafted one ran
+   commands of its own (IO-7). */
+static char *
+shell_word(const char *name)
+{
+  char *w = xmalloc(4 * strlen(name) + 5);
+  char *p = w;
+
+  *p++ = '\'';
+  if (name[0] == '-')
+    {
+      *p++ = '.';
+      *p++ = '/';
+    }
+  for (; *name; name++)
+    if (*name == '\'')
+      {
+	memcpy(p, "'\\''", 4);
+	p += 4;
+      }
+    else
+      *p++ = *name;
+  *p++ = '\'';
+  *p = '\0';
+  return w;
+}
+
 bool
 oak_native_cc(const char *c_file, const char *so_file)
 {
   const char *cc = getenv("OAKLISP_NATIVE_CC");
   const char *cflags = getenv("OAKLISP_NATIVE_CFLAGS");
   const char *incdir = getenv("OAKLISP_NATIVE_INCLUDE");
-  char *command;
+  char *command, *c_word, *so_word;
   size_t len;
   int status;
 
@@ -608,11 +638,15 @@ oak_native_cc(const char *c_file, const char *so_file)
   if (incdir == NULL)
     incdir = OAK_NATIVE_INCLUDE;
 
+  c_word = shell_word(c_file);
+  so_word = shell_word(so_file);
   len = strlen(cc) + strlen(cflags) + strlen(incdir)
-    + strlen(OAK_NATIVE_SHARED) + strlen(c_file) + strlen(so_file) + 32;
+    + strlen(OAK_NATIVE_SHARED) + strlen(c_word) + strlen(so_word) + 32;
   command = xmalloc(len);
-  snprintf(command, len, "%s %s %s %s -o '%s' '%s'",
-	   cc, cflags, OAK_NATIVE_SHARED, incdir, so_file, c_file);
+  snprintf(command, len, "%s %s %s %s -o %s %s",
+	   cc, cflags, OAK_NATIVE_SHARED, incdir, so_word, c_word);
+  free(c_word);
+  free(so_word);
   if (trace_files)
     printf("Running %s\n", command);
   fflush(stdout);

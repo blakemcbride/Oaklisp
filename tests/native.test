@@ -30,5 +30,16 @@ printf '%s' "$out" | grep -q '(NR3 1)' && printf '%s' "$out" | grep -q '(NR3 2)'
   && ! printf '%s' "$out" | grep -q 'not loaded' \
   || { printf '%s\n' "$out" | tail -5; fail "a recompiled module was not reloaded"; }
 
+# File names reach the C compiler as one word each, whatever they hold
+# (IO-7: a quote broke the command and the module silently stayed
+# bytecode, and a crafted name ran a command of its own).
+for name in "it's" "x';>pwned;'"; do
+  echo "(define (io7-q) (quote quoted))" > "$name.oak"
+  oak -- --compile-native "$name" --exit >/dev/null 2>&1
+  test -f "$name.so" || fail "no native module built for $name"
+done
+test -f pwned && fail "a file name ran a command"
+out=$(oak -- --load "it's" --eval '(print (io7-q) standard-output)' --exit 2>&1)
+printf '%s' "$out" | grep -q 'QUOTED$' || { printf '%s\n' "$out" | tail -3; fail "the module of it's did not load"; }
 cd .. || exit 99
 echo "native test passed"
