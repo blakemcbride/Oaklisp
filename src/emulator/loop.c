@@ -1385,14 +1385,18 @@ loop(ref_t initial_tos)
 		char *s = oak_c_string((ref_t *) LOC_TO_PTR(x),
 				       REF_TO_INT(y));
 		char *old_dump_file_name = dump_file_name;
+		bool dumped;
+
 		dump_file_name = s;
 		UNLOCALIZE_ALL();
 		gc(false, false, "impending world dump", 0);
-		dump_world(false);
+		dumped = dump_world(false);
 		LOCALIZE_ALL();
 		dump_file_name = old_dump_file_name;
 		free(s);
-		PEEKVAL() = e_t;
+		/* False when it was not written (IO-5): the reason is on
+		   standard error, and DUMP-WORLD signals an error. */
+		PEEKVAL() = dumped ? e_t : e_false;
 	      }
 	      THREADY(oak_mutex_unlock(&dump_lock));
 	      GOTO_TOP;
@@ -1404,11 +1408,17 @@ loop(ref_t initial_tos)
 	      {
 		char *s = oak_c_string((ref_t *) LOC_TO_PTR(x),
 				       REF_TO_INT(y));
+		bool loaded;
 
 		UNLOCALIZE_ALL();
-		oak_reload_world(s);	/* native-ops.c */
+		loaded = oak_reload_world(s);	/* native-ops.c */
 		free(s);
 		LOCALIZE_ALL();
+		/* Refused before anything was freed, the reason on
+		   standard error: the instruction ends, its arguments
+		   popped, and LOAD-WORLD signals an error (IO-5). */
+		if (!loaded)
+		  POPVAL(y);
 	      }
 	      GOTO_TOP;
 

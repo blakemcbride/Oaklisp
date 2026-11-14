@@ -25,10 +25,15 @@
   ;; Only the dumping thread's state would be in the image.
   (when (> (%thread-count) 1)
     (error "DUMP-WORLD with ~D OS threads live.~%" (%thread-count)))
-  (%dump-world (make-locative (%vref self 0)) (length self)))
+  ;; False when nothing was written; the reason is on standard error,
+  ;; and the old file, if any, is as it was (IO-4, IO-5).
+  (or (%dump-world (make-locative (%vref self 0)) (length self))
+      (error "DUMP-WORLD could not write ~S.~%" self)))
 
 ;;; Load a new world image, replacing the current one.
-;;; This call never returns; the VM restarts with the loaded world.
+;;; This call never returns; the VM restarts with the loaded world --
+;;; unless the file is no world this emulator can load, which it finds
+;;; before freeing anything (IO-5).
 ;;; User-facing operation: (load-world "filename.bin")
 (define-instance load-world operation)
 
@@ -36,6 +41,9 @@
   ;; The other threads would go on running in the discarded heap.
   (when (> (%thread-count) 1)
     (error "LOAD-WORLD with ~D OS threads live.~%" (%thread-count)))
-  (%load-world (make-locative (%vref self 0)) (length self)))
+  (%load-world (make-locative (%vref self 0)) (length self))
+  ;; Back only when the file was refused; the reason is on standard
+  ;; error, and the running world goes on.
+  (error "LOAD-WORLD could not load ~S.~%" self))
 
 ;;; eof

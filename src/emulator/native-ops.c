@@ -728,6 +728,7 @@ oak_rt_dump_world(ref_t ** spp)
   ref_t *sp = *spp;
   ref_t x = sp[0];
   char *s, *old_dump_file_name;
+  bool dumped;
 
   if (!TAG_IS(x, LOC_TAG))
     return false;
@@ -738,12 +739,12 @@ oak_rt_dump_world(ref_t ** spp)
   sp -= 1;
   value_stack.sp = sp;
   gc(false, false, "impending world dump", 0);
-  dump_world(false);
+  dumped = dump_world(false);
   sp = value_stack.sp;
   dump_file_name = old_dump_file_name;
   THREADY(oak_mutex_unlock(&dump_lock));
   free(s);
-  sp[0] = e_t;
+  sp[0] = dumped ? e_t : e_false;	/* IO-5, as in loop.c */
   *spp = sp;
   return true;
 }
@@ -755,10 +756,15 @@ oak_rt_dump_world(ref_t ** spp)
    oak_main starts a world.  Everything the old world left in the
    registers goes too: e_process in particular has to be the fixnum 0
    again, which is how the new world's warm boot knows that no process
-   object exists yet; left alone it points into the freed heap. */
-void
+   object exists yet; left alone it points into the freed heap.  A file
+   that cannot be loaded is refused first, with nothing freed and false
+   answered (the reason on standard error): the load itself exits on a
+   failure, and it begins by freeing the running world (IO-5). */
+bool
 oak_reload_world(char *s)
 {
+  if (!world_file_loadable(s))
+    return false;
   THREADY(oak_mutex_lock(&dump_lock));
   free_space(&spatic);
 #ifdef USE_MARK_SWEEP
@@ -802,23 +808,33 @@ oak_reload_world(char *s)
   *++value_stack.sp = INT_TO_REF(4321);
   *++value_stack.sp = INT_TO_REF(54321);
   THREADY(oak_mutex_unlock(&dump_lock));
+  return true;
 }
 
-bool
+/* 1: loaded, the registers the new world's; 2: refused (IO-5), the
+   two arguments popped and the program going on; 0: not a locative,
+   the trap. */
+int
 oak_rt_load_world(ref_t ** spp)
 {
   ref_t *sp = *spp;
   ref_t x = sp[0];
   char *s;
+  bool loaded;
 
   if (!TAG_IS(x, LOC_TAG))
-    return false;
+    return 0;
   s = oak_c_string((ref_t *) LOC_TO_PTR(x), REF_TO_INT(sp[-1]));
   value_stack.sp = sp;
-  oak_reload_world(s);
+  loaded = oak_reload_world(s);
   free(s);
+  if (!loaded)
+    {
+      *spp = sp - 2;
+      return 2;
+    }
   *spp = value_stack.sp;
-  return true;
+  return 1;
 }
 
 int

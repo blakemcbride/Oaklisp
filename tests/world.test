@@ -99,5 +99,34 @@ printf '%s' "$out" | grep -q '(17 AGAIN)$' \
   || { echo "$out" | tail -3; fail "the dumped world could not load the file again"; }
 rm -f dw-load.oak dw-load.out dw-load.bin
 
+# DUMP-WORLD and LOAD-WORLD of a path that is no good are errors the
+# program can handle, not an exit, and nothing is freed or written
+# (IO-5).
+echo 'not a world' > not-a-world.txt
+out=$(oak -- --eval '(print (list
+    (catch-errors (general-error (lambda (e) (quote dump-refused)))
+      (dump-world "no-such-dir/x.bin"))
+    (catch-errors (general-error (lambda (e) (quote load-refused)))
+      (load-world "no-such-dir/x.bin"))
+    (catch-errors (general-error (lambda (e) (quote load-refused)))
+      (load-world "not-a-world.txt"))
+    (+ 1 2)) standard-output)' --exit 2>&1); status=$?
+printf '%s\n' "$out" | tail -1
+test "$status" = 0 || fail "a bad path to DUMP-WORLD or LOAD-WORLD exited ($status)"
+printf '%s' "$out" | grep -q '(DUMP-REFUSED LOAD-REFUSED LOAD-REFUSED 3)$' \
+  || fail "a bad path to DUMP-WORLD or LOAD-WORLD was not an error"
+rm -f not-a-world.txt
+
+# A dump that fails part way leaves the file it would have replaced
+# as it was (IO-4: --world w.bin --dump w.bin cut w.bin short).  The
+# failure is a file size limit, its signal ignored so the write fails.
+cp "$OAKWORLD" keep.bin
+before=$(cksum < keep.bin)
+(trap '' XFSZ; ulimit -f 200; exec "$OAKLISP" --batch --world keep.bin --dump keep.bin \
+  -- --locale system-locale --eval '(define keep-marker 1)' --exit) > keep.out 2>&1; status=$?
+test "$status" != 0 || fail "a dump past the file size limit succeeded"
+test "$(cksum < keep.bin)" = "$before" || fail "a failed dump damaged the world it would replace"
+test -f keep.bin.tmp && fail "a failed dump left its temporary file"
+rm -f keep.bin keep.out keep.bin.tmp
 rm -f dumped.bin bogus.bin dumped.hex header.txt
 echo "world test passed"

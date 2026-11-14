@@ -1822,9 +1822,13 @@
 	       (emit "if (oak_rt_dump_world(&sp)) ;")
 	       (trap-resume op 2))
 	      ((load-world)
+	       ;; 1: loaded; 2: refused, the arguments popped (IO-5);
+	       ;; 0: the trap.
 	       (emit "ON_NEED(1);")
-	       (emit "if (oak_rt_load_world(&sp)) ON_DISPATCH;")
-	       (trap-now op 2))
+	       (emit "x = (ref_t)oak_rt_load_world(&sp);")
+	       (emit "if (x == 1) ON_DISPATCH;")
+	       (emit "else if (x == 2) ;")
+	       (trap-resume op 2))
 	      ((get-time)
 	       (emit "ON_PUSH(INT_TO_REF(get_user_time()));"))
 	      ((get-argline-char)

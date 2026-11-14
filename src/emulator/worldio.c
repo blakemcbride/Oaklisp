@@ -94,31 +94,31 @@ world_header(const char *format)
   return buf;
 }
 
-/* Check a world header against this emulator, exiting on mismatch.
-   A world of the wrong word size or byte order has to be refused
-   rather than discovered by crashing. */
-static void
-check_world_header(const char *file, oak_header_t *h)
+/* Whether a world header is this emulator's, saying why not on
+   standard error.  A world of the wrong word size or byte order has to
+   be refused rather than discovered by crashing. */
+static bool
+world_header_ok(const char *file, oak_header_t *h)
 {
   if (strcmp(h->kind, "world") != 0)
     {
       fprintf(stderr, "error: \"%s\" is an oaklisp-%s file, not a world.\n",
 	      file, h->kind);
-      exit(EXIT_FAILURE);
+      return false;
     }
   if (h->word_size != 0 && h->word_size != OAK_WORD_SIZE)
     {
       fprintf(stderr,
 	      "error: world \"%s\" is for %d-bit refs but this emulator uses %d-bit refs.\n",
 	      file, h->word_size, OAK_WORD_SIZE);
-      exit(EXIT_FAILURE);
+      return false;
     }
   if (h->instrs_per_ref != 0 && h->instrs_per_ref != INSTRS_PER_REF)
     {
       fprintf(stderr,
 	      "error: world \"%s\" has %d instructions per ref but this emulator uses %d.\n",
 	      file, h->instrs_per_ref, INSTRS_PER_REF);
-      exit(EXIT_FAILURE);
+      return false;
     }
   {
     /* Worlds from before the field packed three characters per word. */
@@ -128,7 +128,7 @@ check_world_header(const char *file, oak_header_t *h)
 	fprintf(stderr,
 		"error: world \"%s\" packs %d characters per string word but this emulator packs %d.\n",
 		file, cpw, CHARS_PER_WORD);
-	exit(EXIT_FAILURE);
+	return false;
       }
   }
   if (h->endian[0] != '\0' && strcmp(h->endian, OAK_ENDIAN_NAME) != 0)
@@ -136,8 +136,17 @@ check_world_header(const char *file, oak_header_t *h)
       fprintf(stderr,
 	      "error: world \"%s\" is %s-endian but this emulator is %s-endian.\n",
 	      file, h->endian, OAK_ENDIAN_NAME);
-      exit(EXIT_FAILURE);
+      return false;
     }
+  return true;
+}
+
+/* The same, exiting on a mismatch. */
+static void
+check_world_header(const char *file, oak_header_t *h)
+{
+  if (!world_header_ok(file, h))
+    exit(EXIT_FAILURE);
 }
 
 
@@ -235,25 +244,22 @@ static ref_t refbuf[REFBUFSIZ];
    out.  Unchecked writes turn a full disk into a silently truncated
    world image, which only fails at the next boot. */
 
-static void
-finish_world_file(FILE *wfp)
+static bool
+finish_world_file(FILE *wfp, const char *name)
 {
   int bad = ferror(wfp);
 
   if (fclose(wfp) != 0)
     bad = 1;
   if (bad)
-    {
-      fprintf(stderr, "error: writing \"%s\" failed;"
-	      " the world image is incomplete.\n", dump_file_name);
-      exit(EXIT_FAILURE);
-    }
+    fprintf(stderr, "error: writing \"%s\" failed;"
+	    " the world image is incomplete.\n", name);
+  return !bad;
 }
 
 static void
-dump_binary_world(bool just_new)
+dump_binary_world(FILE *wfp, bool just_new)
 {
-  FILE *wfp = 0;
   ref_t *memptr;
   ref_t theref;
 
@@ -264,13 +270,6 @@ dump_binary_world(bool just_new)
   ref_t DUMMY = 0;
 
   fprintf(stderr, "Dumping in binary.\n");
-
-  wfp = fopen(dump_file_name, WRITE_BINARY_MODE);
-  if (!wfp)
-    {
-      fprintf(stderr, "error opening \"%s\"\n", dump_file_name);
-      exit(EXIT_FAILURE);
-    }
 
   if (!just_new)
     worlsiz += spatic.size;
@@ -324,13 +323,11 @@ dump_binary_world(bool just_new)
       CONTIGIFY(theref);
       fwrite((const void *)&theref, sizeof(ref_t), 1, wfp);
     }
-
-  finish_world_file(wfp);
 }
 
 
 static void
-dump_ascii_world(bool just_new)
+dump_ascii_world(FILE *wfp, bool just_new)
 {
   ref_t *memptr, theref;
   long i;
@@ -338,16 +335,8 @@ dump_ascii_world(bool just_new)
   /* Always hexadecimal: read_ref() parses ascii worlds with "%llx",
      so a decimal dump could never be read back. */
   char *control_string = "%zx ";
-  FILE *wfp = 0;
 
   fprintf(stderr, "Dumping in ascii.\n");
-
-  wfp = fopen(dump_file_name, WRITE_MODE);
-  if (!wfp)
-    {
-      fprintf(stderr, "error: cannot open \"%s\"\n", dump_file_name);
-      exit(EXIT_FAILURE);
-    }
 
   fputs(world_header("hex"), wfp);
 
@@ -395,18 +384,52 @@ dump_ascii_world(bool just_new)
       fprintf(wfp, control_string, (size_t)theref);
       eighter = (eighter + 1) % 8;
     }
-
-  finish_world_file(wfp);
 }
 
-void
+/* Dump the world to DUMP_FILE_NAME, answering whether it was written;
+   the reason it was not is on standard error.  The image goes to a
+   temporary file beside it, renamed over it once complete: a dump that
+   failed part way -- a full disk, a file that cannot be made -- left a
+   partial file in its place, so --world w.bin --dump w.bin destroyed
+   w.bin (IO-4), and every failure exited, a DUMP-WORLD from a running
+   session too (IO-5). */
+bool
 dump_world(bool just_new)
 {
+  size_t n = strlen(dump_file_name) + 8;
+  char *tmp = (char *)xmalloc(n);
+  FILE *wfp;
+  bool ok;
+
   fprintf(stderr, "About to dump the oaklisp world.\n");
+  snprintf(tmp, n, "%s.tmp", dump_file_name);
+  wfp = fopen(tmp, dump_base == 2 ? WRITE_BINARY_MODE : WRITE_MODE);
+  if (!wfp)
+    {
+      fprintf(stderr, "error: cannot open \"%s\" to dump the world.\n", tmp);
+      free(tmp);
+      return false;
+    }
   if (dump_base == 2)
-    dump_binary_world(just_new);
+    dump_binary_world(wfp, just_new);
   else
-    dump_ascii_world(just_new);
+    dump_ascii_world(wfp, just_new);
+  ok = finish_world_file(wfp, tmp);
+#ifdef _WIN32
+  /* Windows' rename does not replace a file. */
+  if (ok)
+    (void)remove(dump_file_name);
+#endif
+  if (ok && rename(tmp, dump_file_name) != 0)
+    {
+      fprintf(stderr, "error: cannot rename \"%s\" to \"%s\".\n",
+	      tmp, dump_file_name);
+      ok = false;
+    }
+  if (!ok)
+    (void)remove(tmp);
+  free(tmp);
+  return ok;
 }
 
 static void
@@ -480,18 +503,111 @@ maybe_dump_world(int dumpstackp)
       else
 	{
 	  gc(true, true, "impending world dump", 0);
-	  dump_world(true);
+	  if (!dump_world(true))
+	    exit(EXIT_FAILURE);
 	}
 #else
+      bool ok;
+
       if (gc_before_dump && dumpstackp == 0)
 	{
 	  gc(true, true, "impending world dump", 0);
-	  dump_world(true);
+	  ok = dump_world(true);
 	}
       else
-	dump_world(false);
+	ok = dump_world(false);
+      if (!ok)
+	exit(EXIT_FAILURE);
 #endif
     }
+}
+
+/* Whether the file STR can be loaded as a world, without loading it:
+   it opens, it has a world header for this emulator (or a legacy
+   binary world's), and a binary world holds the words it claims.  The
+   reason it cannot is on standard error.  LOAD-WORLD asks first: the
+   load frees the running world before it reads a word, and every
+   failure of the load itself exits (IO-5). */
+bool
+world_file_loadable(const char *str)
+{
+  FILE *d = fopen(str, READ_BINARY_MODE);
+  bool ok = true, binary = false;
+  int c;
+
+  if (d == NULL)
+    {
+      fprintf(stderr, "error: cannot open \"%s\".\n", str);
+      return false;
+    }
+  c = getc(d);
+  if (c == (int)';')
+    {
+      oak_header_t h;
+
+      if (!oak_read_header(d, &h))
+	{
+	  fprintf(stderr, "error: \"%s\" does not start with an Oaklisp"
+		  " header.\n", str);
+	  ok = false;
+	}
+      else if (!world_header_ok(str, &h))
+	ok = false;
+      else if (!strcmp(h.format, "binary"))
+	binary = true;
+      else if (strcmp(h.format, "cold") && strcmp(h.format, "hex"))
+	{
+	  fprintf(stderr, "error: world \"%s\" has unknown format \"%s\".\n",
+		  str, h.format);
+	  ok = false;
+	}
+    }
+  else if (c == (int)'\002' || c == (int)'\004')
+    {
+      if ((c == (int)'\004' ? 64 : 32) != OAK_WORD_SIZE)
+	{
+	  fprintf(stderr, "error: \"%s\" is a %d-bit world.\n", str,
+		  c == (int)'\004' ? 64 : 32);
+	  ok = false;
+	}
+      else
+	{
+	  getc(d);
+	  getc(d);
+	  getc(d);
+	  binary = true;
+	}
+    }
+  else
+    {
+      fprintf(stderr, "error: \"%s\" is not an Oaklisp world.\n", str);
+      ok = false;
+    }
+  if (ok && binary)
+    {
+      ref_t head[4];
+
+      if (fread(head, sizeof(ref_t), 4, d) != 4)
+	{
+	  fprintf(stderr, "error: \"%s\" is truncated.\n", str);
+	  ok = false;
+	}
+      else
+	{
+	  long left = bytes_left(d);
+
+	  if ((ssize_t)head[3] < 0
+	      || (left >= 0 && (size_t)head[3] > (size_t)left / sizeof(ref_t)))
+	    {
+	      fprintf(stderr, "error: \"%s\" claims %zu words but holds"
+		      " fewer; truncated or damaged.\n", str,
+		      (size_t)head[3]);
+	      ok = false;
+	    }
+	}
+    }
+  fclose(d);
+  return ok;
 }
 
 
