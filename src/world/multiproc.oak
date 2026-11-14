@@ -32,10 +32,16 @@
 (define (dequeue q)
   (pop (car q)))
 
+;;; Q2's entries moved to the end of Q1, Q2 left empty: its cells are
+;;; Q1's now.  Q2 kept them, and its last cell, Q1's tail, linked every
+;;; later entry of Q1 to it for as long as Q1 never emptied (a finished
+;;; future's dependants queue, TH-3).
 (define (qappend q1 q2)
   (if (not (null? (car q2)))
       (block (set! (car q1) (append (car q1) (car q2)))
-	     (set! (cdr q1) (cdr q2))))
+	     (set! (cdr q1) (cdr q2))
+	     (set! (car q2) '())
+	     (set! (cdr q2) '())))
   (car q1))
 
 (define (qempty? q)

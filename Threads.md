@@ -205,6 +205,8 @@ Synchronization primitives (all in `multiproc.oak`):
   body's error is caught by `%future-compute` and kept (flag
   `failed`); every force signals it again in the forcer, where its
   handlers are, and the waiters are woken as for a value (TH-4).
+  `qappend` empties the queue it moves, so a finished future's
+  waiters are not kept twice (TH-3: every later entry leaked).
 - **Scheduler**: Global `*scheduleQ*` protected by mutex + alarm
   disable.  `pause()` does `call/cc` context switch.  `start` (the
   end of a `process-run-fn` process, `force` and a semaphore's `wait`

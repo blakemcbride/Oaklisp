@@ -154,6 +154,19 @@
 	       (rg-caught (lambda () (force q)))))
        '(caught caught))
 
+;;; TH-3: a finished future's queue of waiters is left empty: it kept
+;;; the scheduler queue's cells, and every later entry linked to them.
+(check "TH-3 a finished future holds no queue entries"
+       (let* ((busy1 (future (block (dotimes (i 1000) (pause)) 'b1)))
+	      (busy2 (future (block (dotimes (i 1000) (pause)) 'b2)))
+	      (f (future (block (dotimes (i 300) (pause)) 1))))
+	 (force f)
+	 (dotimes (i 300) (pause))
+	 (block0 (length (car (%get-an-ivar future-obj f 'dependantsQ)))
+		 (force busy1)
+		 (force busy2)))
+       0)
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"
