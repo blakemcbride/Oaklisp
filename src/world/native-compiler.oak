@@ -2022,6 +2022,11 @@
 					   native-block-records))
 			       (set! count (+ count 1))
 			       stub)
+			      ;; Bytecode could not run in an oakc
+			      ;; executable ("bytecode reached"): say so now.
+			      (#*native-strict?
+			       (error "A code block needs more than the ~D resume points a NATIVE instruction reaches, one per call or so, and can't be left as bytecode (native compiler, strict mode).  Split it: a top-level form into several, a function into smaller ones."
+				      native-max-resume-points))
 			      (else
 			       (set! kept (+ kept 1))
 			       ;; A result type recorded under this

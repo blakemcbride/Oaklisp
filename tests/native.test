@@ -14,6 +14,18 @@ run_oak_test native-check.oak --load native-me || fail "checks failed"
 # The same object loaded from another directory finds its module.
 cd .. && run_oak_test native-check.oak --load native-check/native-me || fail "checks failed from elsewhere"
 
+cd native-check || exit 99
+# In strict mode (oakc), a block of more calls than there are resume
+# points is an error, not bytecode left for an executable that cannot
+# run it (NC-4).
+{ echo '(define (nc4-f) 1)'; printf '(define (nc4)'
+  i=0; while test $i -lt 2100; do printf ' (nc4-f)'; i=$((i+1)); done
+  echo ' 0)'; } > nc4.oak
+out=$(oak -- --eval '(bind ((#*native-strict? #t)) (native-compile-file system-locale "nc4" #f))' --exit 2>&1)
+printf '%s' "$out" | grep -q 'resume points' \
+  || { printf '%s\n' "$out" | tail -3; fail "strict mode kept a block of too many calls"; }
+cd .. || exit 99
+
 # A module recompiled in the same process is loaded again: dlopen of
 # its path answered the module loaded first, whose code went on
 # running (NR-3).
