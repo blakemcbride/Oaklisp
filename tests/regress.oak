@@ -240,3 +240,13 @@
 		       (lambda () (equal? c d))
 		       (lambda () (format #f "~S" c)))))))
        '(caught caught caught caught caught))
+
+;;; BC-5: BLT-STK keeps 1-15 values: a loop of sixteen variables asked
+;;; for (BLT-STK 16 16), an assembler error.
+(define (rg-bc5-loop)
+  (let loop ((a 0) (b 1) (c 2) (d 3) (e 4) (f 5) (g 6) (h 7)
+	     (i 8) (j 9) (k 10) (l 11) (m 12) (n 13) (o 14) (p 15))
+    (if (> a 2)
+	(+ a b c d e f g h i j k l m n o p)
+	(loop (+ a 1) b c d e f g h i j k l m n o p))))
+(check "BC-5 sixteen loop variables" (rg-bc5-loop) 123)

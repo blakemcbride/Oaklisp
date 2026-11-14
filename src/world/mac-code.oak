@@ -69,16 +69,22 @@
 		      (step (cons `(pop ,(car counted)) plan)
 			    (cdr counted))))))))
 
+  ;; BLT-STK keeps 1-15 values and drops 1-16 under them (blt-args,
+  ;; assembler.oak): sixteen to keep, or a multiple of sixteen to drop,
+  ;; asked for an instruction with an argument out of range (BC-5).
   (define (blt-stack n m)
     (cond ((zero? m)
 	   '())
 	  ((zero? n)
 	   (list `(pop ,m)))
-	  ((> n 16)
+	  ((>= n 16)
 	   (plan-blt m n)) ;arguments reversed
 	  (else
-	    (append (make list-type (quotient m 16) `(blt-stk ,n 16))
-		    (list `(blt-stk ,n ,(remainder m 16))))))))
+	    (let ((whole (make list-type (quotient m 16) `(blt-stk ,n 16)))
+		  (rest (remainder m 16)))
+	      (if (zero? rest)
+		  whole
+		  (append whole (list `(blt-stk ,n ,rest)))))))))
 
 
 
