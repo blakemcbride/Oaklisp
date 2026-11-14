@@ -255,6 +255,23 @@
 
 (define (make-named-mutex name) (%make-named-mutex mutex name))
 
+;;; Letting go of a mutex however many times its holder took it, and
+;;; taking it back as many times: for a wait that must leave it free
+;;; (CONDITION-WAIT).  Not the holder, RELEASE-MUTEX's error.
+
+(define-instance %release-mutex-fully operation)
+(define-instance %acquire-mutex-times operation)
+
+(add-method (%release-mutex-fully (mutex owner depth) self)
+  (let ((n (if (eq? owner (%mutex-self self)) depth 1)))
+    (dotimes (i n) (release-mutex self))
+    n))
+
+(add-method (%acquire-mutex-times (mutex depth) self n)
+  (acquire-mutex self)
+  (set! depth (+ depth (- n 1)))
+  self)
+
 (define mutex-report-spins 1000000)	; wait steps before a report,
 (define mutex-report-ms 5000)		; or milliseconds parked
 
@@ -1095,18 +1112,21 @@
 			   (let ((tk (cons (%thread-index) #f)))
 			     (set! waiters (append! waiters (list tk)))
 			     tk)))))
-    (release-mutex m)
-    (iterate park ()
-      (when (and (%thread-park ms) (not ms) (not (cdr ticket)))
-	(park)))
-    (%enable-alarms)
-    (let ((notified (%guard lock
-			    (lambda ()
-			      (or (cdr ticket)
-				  (block (set! waiters (delq ticket waiters))
-					 #f))))))
-      (acquire-mutex m)
-      notified)))
+    ;; M let go of entirely, and taken back as many times: held twice,
+    ;; one release left the waiter parked holding it, which no notifier
+    ;; could then take (TH-7).
+    (let ((held (%release-mutex-fully m)))
+      (iterate park ()
+	(when (and (%thread-park ms) (not ms) (not (cdr ticket)))
+	  (park)))
+      (%enable-alarms)
+      (let ((notified (%guard lock
+			      (lambda ()
+				(or (cdr ticket)
+				    (block (set! waiters (delq ticket waiters))
+					   #f))))))
+	(%acquire-mutex-times m held)
+	notified))))
 
 (add-method (condition-notify (condition-variable waiters lock) self)
   (let ((w (%guard lock

@@ -433,7 +433,8 @@ bindings, the creator's winding stack); `thread-join` waits for it,
 parked, and gives its value or re-signals its error; `thread-alive?`,
 `thread-name`, `current-thread`, `thread-count`, `thread-sleep`.
 `condition-variable` with `condition-wait` (releases the mutex, parks,
-takes it again), `condition-notify`, `condition-notify-all`.
+takes it again, as many times as it was held: TH-7), `condition-notify`,
+`condition-notify-all`.
 `compare-and-swap` and `fetch-and-add` on a cell.  Parking is the
 emulator's: stream primitives 19 (park, with an optional timeout, the
 thread at a safepoint for the collector throughout), 20 (unpark, with

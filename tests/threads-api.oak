@@ -288,6 +288,27 @@
 	 (list (thread-join reader) (length more)))
        '(0 20000))
 
+;;; TH-7: CONDITION-WAIT with its mutex held twice lets go of it
+;;; entirely while it waits, and holds it twice again after.
+(check "TH-7: condition-wait with the mutex held twice"
+       (let* ((m (make mutex))
+	      (cv (make condition-variable))
+	      (ready #f)
+	      (t (make-thread
+		  (lambda ()
+		    (thread-sleep 50)
+		    (with-mutex m
+		      (set! ready #t)
+		      (condition-notify cv))))))
+	 (let ((r (with-mutex m
+		    (with-mutex m
+		      (let ((notified (condition-wait cv m 5000)))
+			(list notified ready (%mutex-owner m)))))))
+	   (thread-join t)
+	   (list (car r) (cadr r) (eq? (caddr r) (%load-process))
+		 (%mutex-owner m))))
+       '(#t #t #t #f))
+
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))
 (load (append (file-base (#^string (fluid oaklisp-examples))) "producer-consumer"))
