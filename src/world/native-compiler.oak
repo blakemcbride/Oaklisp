@@ -80,6 +80,13 @@
 
 (define native-max-resume-points 2048)
 
+;;; The deepest ON_NEED a C-locals run may do (NR-4).  The run reserved
+;;; room for its spills, ON_RESERVE(8), and an ON_NEED(M) that unflushes
+;;; leaves at most M + a segment in the buffer, which the emulator sizes
+;;; to hold 255 + a segment (cmdline.c): so the room survives for M up
+;;; to 247 and no further.
+(define native-run-need-max 248)
+
 (define (native-resume-instruction k)
   (list (nth '(native native-256 native-512 native-768
 		      native-1024 native-1280 native-1536 native-1792)
@@ -1007,6 +1014,8 @@
 		(when (>= k (temps))
 		  (let ((m (- k (temps))))
 		    (when (> m 0)
+		      (when (and run-live (>= m native-run-need-max))
+			(error "Internal error: ON_NEED(~D) in a C-locals run (native compiler)." m))
 		      (emit (format #f "ON_NEED(~D);" m))))))
 	       ;; Logically pop N cells: locals freed, memory popped
 	       ;; (ON_POP's slow path cannot collect).
@@ -1062,13 +1071,18 @@
 		   ;; spills and reserves again: so here, first, or the
 		   ;; operand waited in X across that reservation
 		   ;; (NC-5).  The cases below free a local first.
-		   (when (= (temps) 8) (spill))
-		   (start-run)
-		   (tneed (cadr instr))
-		   (emit (format #f "x = ~A;" (tref (cadr instr))))
-		   (let ((v (push-temp)))
-		     (emit (format #f "~A = x;" v)))
-		   #t)
+		   ;; An operand too deep for a run's ON_NEED (see
+		   ;; NATIVE-RUN-NEED-MAX) takes the ordinary emission.
+		   (and (< (- (cadr instr) (if (= (temps) 8) 0 (temps)))
+			   native-run-need-max)
+			(block
+			  (when (= (temps) 8) (spill))
+			  (start-run)
+			  (tneed (cadr instr))
+			  (emit (format #f "x = ~A;" (tref (cadr instr))))
+			  (let ((v (push-temp)))
+			    (emit (format #f "~A = x;" v)))
+			  #t)))
 		  ((pop)
 		   (drop (cadr instr))
 		   #t)
