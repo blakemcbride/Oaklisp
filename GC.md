@@ -539,8 +539,17 @@ slot's record is reset when the slot is handed out,
 GC thread only, for as long as the slowest thread takes to reach a
 safepoint.
 
-The first handshake of a cycle (the thread's `gc_scan_epoch` is not
-the cycle's): retire the TLAB; scan the thread's registers, examine
+The first round of a cycle only acknowledges the barrier
+(`gc_hs_ack_round`: each thread hands its buffer over and scans
+nothing).  A thread may have read `gc_satb_active` as off just before
+the barrier went on and not yet made the store it read it for; no
+safepoint comes between the two, so once every thread has passed one,
+every store is logged.  Without it that late, unlogged store could
+drop the only path the snapshot had to an object another thread,
+already scanned, had just loaded.
+
+The first handshake of a cycle that scans (the thread's
+`gc_scan_epoch` is not the cycle's): retire the TLAB; scan the thread's registers, examine
 buffer, value and context stacks and their segment pointers into its
 own barrier buffer (`ms_scan_thread_roots`); mark the thread scanned;
 hand the buffer to the marker.  A few microseconds: the stacks in
@@ -1115,7 +1124,7 @@ Under `THREADS + USE_MARK_SWEEP` with `--trace-gc 2`:
 ; Mark-sweep GC due to heap at its trigger.
 ; Marking... [heap=393216 words in 3 regions, used=286720, free_list=53519]
 ; 202560 words allocated in the 9.5 ms since the last snapshot (21316/ms; smoothed 21316/ms). roots
-; Concurrent tracing... done in 2 rounds.
+; Concurrent tracing... done in 3 rounds.
 ; 81920 words allocated in the mark's 0.48 ms (smoothed 47104).
 ; Mark complete.
 ; MS-GC: 60935 words live in 393216 mapped: budget 262144 -> 524288.
@@ -1126,8 +1135,8 @@ Under `THREADS + USE_MARK_SWEEP` with `--trace-gc 2`:
 ; MS-GC complete.  40302 free on the lists, 393216 words mapped in 3 regions, budget 524288, headroom 65536.
 ```
 
-"roots" is the first handshake round done; the rounds are those of
-the termination, the roots' included.
+"roots" is the first round that scans done; the rounds counted are
+the barrier's acknowledgement, the roots' and the termination's.
 
 Regions mapped and unmapped are traced as above (`mapped a region`,
 `unmapped a region`), as is a budget change (`budget 262144 ->

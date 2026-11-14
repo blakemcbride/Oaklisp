@@ -1663,6 +1663,14 @@ ms_gc_release(void)
  * dropping it; a scanned stack holds only references the marker will
  * reach (loaded from marked objects, logged, or allocated black).
  *
+ * Before that, one round only acknowledges (gc_hs_ack_round: no scan,
+ * the buffer handed over): a thread that had read the barrier's flag
+ * off just as it went on could still make the store the read was for,
+ * unlogged, after the roots round had scanned another thread that then
+ * loaded the overwritten value, the snapshot's only path to it (GC-4).
+ * A safepoint never comes between the read and the store, so once
+ * every thread has passed one, every store sees the barrier on.
+ *
  * The mark ends by rounds of flushes: after one that marks nothing
  * new (every buffer drained, the mark stack empty before and after),
  * everything reachable is marked, whatever the mutators go on doing.
@@ -1671,6 +1679,7 @@ ms_gc_release(void)
  * found from an entry drained in the round, which marked it.
  */
 static size_t gc_hs_request;			/* the round asked for */
+static size_t gc_hs_ack_round;			/* a round with no scans */
 static size_t gc_hs_done[MAX_THREAD_COUNT];	/* the last done, per thread */
 /* The GC thread waits here between looks at the threads, and a thread
    that has done its part signals it (without the lock: a signal lost
@@ -1720,7 +1729,8 @@ ms_scan_self(int idx, bool self)
 static void
 ms_handshake(int idx, size_t round, bool self)
 {
-    if (SHARED_GET(gc_scan_epoch[idx]) != SHARED_GET(gc_mark_epoch))
+    if (round != SHARED_GET(gc_hs_ack_round)
+	&& SHARED_GET(gc_scan_epoch[idx]) != SHARED_GET(gc_mark_epoch))
 	ms_scan_self(idx, self);
     satb_handoff(idx);
     /* A release: the GC thread that sees the round done sees the
@@ -1745,12 +1755,14 @@ ms_handshake_poll(int idx)
    round (its slot was reset when it was handed out); one that exits
    leaves it.  Returns once all are in. */
 static void
-ms_handshake_round(const char *what)
+ms_handshake_round(const char *what, bool scan)
 {
     size_t round = SHARED_GET(gc_hs_request) + 1;
     gc_timer_t timer;
 
     gc_stats_begin(&timer, GC_EV_ROUND);
+    if (!scan)
+	SHARED_SET(gc_hs_ack_round, round);
     OAK_ATOMIC_STORE_REF(&gc_hs_request, round);
     OAK_STORE_RELEASE(&gc_pending, true);
     for (;;) {
@@ -3607,7 +3619,11 @@ ms_run_cycle(const char *reason, size_t amount)
        barrier buffer; the global ones and spatic by this thread once
        every stack is in (tracing earlier could read a TLAB tail not
        yet retired as the object before it). === */
-    ms_handshake_round("roots");
+    /* Every thread past a safepoint since the barrier went on, before
+       any is scanned (GC-4, Handshakes above). */
+    ms_handshake_round("barrier", false);
+    rounds++;
+    ms_handshake_round("roots", true);
     rounds++;
     if (trace_gc > 1) { fprintf(stderr, " roots"); fflush(stderr); }
 
@@ -3629,7 +3645,7 @@ ms_run_cycle(const char *reason, size_t amount)
     for (;;) {
 	unsigned long before = mark_stack_pushes;
 
-	ms_handshake_round("flush");
+	ms_handshake_round("flush", true);
 	rounds++;
 	ms_trace_parallel();
 	if (mark_stack_pushes != before)
