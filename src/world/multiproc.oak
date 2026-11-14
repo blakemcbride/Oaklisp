@@ -771,6 +771,12 @@
 	(else
 	 ;; add to s-Q and block until woken
 	 (call/cc (lambda (c)
+		    ;; Alarms off from publishing the continuation until
+		    ;; START has the scheduler: preempted between, the
+		    ;; process was queued a second time by the alarm's
+		    ;; PAUSE while a SIGNAL on another OS thread resumed
+		    ;; the published one there (TH-5).
+		    (%disable-alarms)
 		    ;; since context switching preserves current-process,
 		    ;; we should be able to just grab and go
 		    (enqueue (cons (current-process)
@@ -892,16 +898,25 @@
 	     (%future-result self))
       (block
 	(call/cc (lambda (c)
+		   ;; someone claim responsibility for and initiate future
+		   ;; computation (before the continuation is published:
+		   ;; PROCESS-RUN-FN turns alarms on again, and the
+		   ;; computation waits for this mutex to store its value)
+		   (let ((schedule? (test-and-set scheduled? null? #t)))
+		     (when schedule?
+		       (process-run-fn (lambda () (%future-compute self))
+				       nil)))
+		   ;; Alarms off from publishing the continuation until
+		   ;; START has the scheduler: preempted between, the
+		   ;; process was queued a second time by the alarm's PAUSE
+		   ;; while the computation, done on another OS thread,
+		   ;; resumed the published one there (TH-5).
+		   (%disable-alarms)
 		   ;; suspend the current task into the destination queue
 		   (enqueue (cons (current-process);; process calling force
 				  (lambda () (c #f)))
 			    dependantsQ)
 		   (release-mutex self) ; now that we're enqueued, we're safe
-		   ;; someone claim responsibility for and initiate future computation
-		   (let ((schedule? (test-and-set scheduled? null? #t)))
-		     (when schedule?
-		       (process-run-fn (lambda () (%future-compute self))
-				       nil)))
 		   (start)))
 	;; Resumed once the future is finished: its value, or its error
 	;; signaled here, where the caller's handlers are.

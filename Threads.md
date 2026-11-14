@@ -198,15 +198,21 @@ Synchronization primitives (all in `multiproc.oak`):
 - **Semaphore**: Mutex + waiting queue.  Blocked processes enqueued,
   woken on `signal`.  Lock order: the semaphore's mutex, then the
   scheduler's lock (`signal`); the other order deadlocked against a
-  `wait` preempted while holding the mutex (TH-2).
+  `wait` preempted while holding the mutex (TH-2).  A `wait` that
+  blocks turns alarms off before it enqueues itself: preempted
+  between the two, the process could be dequeued and run on another
+  OS thread while it still ran on this one (TH-5).
 - **Futures**: Lazy evaluation with dependent process queue;
   auto-scheduled computation (`future`'s process runs
   `%future-start`, which computes unless a force has claimed it).  A
   body's error is caught by `%future-compute` and kept (flag
   `failed`); every force signals it again in the forcer, where its
-  handlers are, and the waiters are woken as for a value (TH-4).
-  `qappend` empties the queue it moves, so a finished future's
-  waiters are not kept twice (TH-3: every later entry leaked).
+  handlers are, and the waiters are woken as for a value (TH-4).  A
+  force claims the future and sets up its process before it is
+  published, with alarms off until it has queued it and started
+  another (TH-5); `qappend` empties the queue it moves, so a
+  finished future's waiters are not kept twice (TH-3: every later
+  entry leaked).
 - **Scheduler**: Global `*scheduleQ*` protected by mutex + alarm
   disable.  `pause()` does `call/cc` context switch.  `start` (the
   end of a `process-run-fn` process, `force` and a semaphore's `wait`
