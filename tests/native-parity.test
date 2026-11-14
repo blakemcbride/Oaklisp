@@ -65,4 +65,21 @@ if test -n "$raw"; then
 else
   echo "PASS no raw heap store in the generated C"
 fi
+
+# The C-locals lowering never reserves stack room -- which can flush,
+# and a flush can collect -- while an operand waits only in x (NC-5: a
+# LOAD-STK with eight locals live read it, then spilled and reserved).
+mkdir ir
+printf '%s\n' '(define (nine a) (list a a a a a a a a a))' > ir/ir9.oak
+(cd ir && oak -- --eval '(set! #*native-ir? #t)' --compile-native ir9 --exit >/dev/null 2>&1)
+if ! grep -q 'v7 = x;' ir/ir9.c 2>/dev/null; then
+  echo "FAIL the lowered C of ir9 has no run of eight locals"; status=1
+elif held=$(awk '{ if ($0 ~ /ON_RESERVE/ && held) { print NR ": " $0; bad = 1 }
+		 if ($0 ~ /^[ \t]*x = [^;]*;[ \t]*$/) held = 1
+		 else if ($0 !~ /^[ \t]*\*\+\+sp = v[0-7];/) held = 0 }
+		 END { exit bad }' ir/ir9.c); then
+  echo "PASS no reservation while x holds an operand"
+else
+  echo "FAIL a reservation while x holds an operand:"; echo "$held"; status=1
+fi
 exit $status

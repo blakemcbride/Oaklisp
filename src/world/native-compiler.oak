@@ -1031,7 +1031,11 @@
 		   ;; The reservation can flush, and a flush can
 		   ;; collect, so it comes before any operand is read
 		   ;; into a C variable -- here and in every case
-		   ;; below.
+		   ;; below.  With eight locals live, PUSH-TEMP below
+		   ;; spills and reserves again: so here, first, or the
+		   ;; operand waited in X across that reservation
+		   ;; (NC-5).  The cases below free a local first.
+		   (when (= (temps) 8) (spill))
 		   (start-run)
 		   (tneed (cadr instr))
 		   (emit (format #f "x = ~A;" (tref (cadr instr))))
