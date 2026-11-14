@@ -844,7 +844,10 @@ which native-parity.test checks the generated C for:
 
 and two read barriers: a value read through a weak pointer
 (`wp_to_ref`, the WP-CONTENTS instruction, open-coded in generated C
-too) is logged the same way (`SATB_READ_WEAK`, `satb_log_value`), and
+too; it reads the table through `wp_table_get`, which rereads the
+table pointer after the entry, since the table grows by copying and
+the old copies are kept, never freed, under threads) is logged the
+same way (`SATB_READ_WEAK`, `satb_log_value`), and
 so is the method a hit in the global method cache or a native call
 site yields (`SATB_READ_RAW`, dispatch.c and `ON_SITE_JUMP`).  Every
 object reachable at the snapshot is marked by the snapshot's own

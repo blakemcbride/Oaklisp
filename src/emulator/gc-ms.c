@@ -3392,8 +3392,7 @@ ms_weak_read_window(ref_t wp)
     ref_t v;
 
     oak_mutex_lock(&ms_weak_lock);
-    v = i < (size_t)OAK_LOAD_RELAXED(&wp_index)
-	? OAK_LOAD_RELAXED(&wp_table[1 + i]) : e_nil;
+    v = wp_table_get(i);
     if ((v & PTR_MASK) && !ms_weak_alive(v)) {
 	if (ms_weak_final)
 	    v = e_nil;
@@ -3468,7 +3467,7 @@ ms_post_gc_wp(void)
 	ref_t ref = wp_table[1 + i];
 
 	if ((ref & PTR_MASK) && !ms_weak_alive(ref)) {
-	    wp_table[1 + i] = e_nil;
+	    OAK_STORE_RELEASE(&wp_table[1 + i], e_nil);
 	    count++;
 	}
     }

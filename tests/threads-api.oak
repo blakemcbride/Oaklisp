@@ -264,6 +264,30 @@
 		 (loop (+ n 1) (+ sum (thread-join t)))))))
        '(45000 20000 19999))
 
+;;; GC-6: the weak pointer table grows while another thread reads it:
+;;; the table superseded is kept for a reader that loaded it.
+(check "GC-6: weak pointers read while the table grows"
+       (let* ((objs (let loop ((i 0) (acc '()))
+		      (if (= i 200) acc (loop (+ i 1) (cons (list 'w i) acc)))))
+	      (ids (map object-hash objs))
+	      (stop #f)
+	      (reader (make-thread
+		       (lambda ()
+			 (let loop ((bad 0))
+			   (if stop
+			       bad
+			       (loop (+ bad (let count ((o objs) (i ids) (b 0))
+					      (if (null? o) b
+						  (count (cdr o) (cdr i)
+							 (if (eq? (object-unhash (car i)) (car o))
+							     b (+ b 1))))))))))))
+	      (more (let loop ((i 0) (acc '()))
+		      (if (= i 20000) acc
+			  (let ((x (cons i i))) (object-hash x) (loop (+ i 1) (cons x acc)))))))
+	 (set! stop #t)
+	 (list (thread-join reader) (length more)))
+       '(0 20000))
+
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))
 (load (append (file-base (#^string (fluid oaklisp-examples))) "producer-consumer"))

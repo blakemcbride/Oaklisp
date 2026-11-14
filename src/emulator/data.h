@@ -37,6 +37,7 @@
 #endif
 #include "config.h"
 #include "threads.h"
+#include "oak-atomic.h"
 
 /* bool with pointer passed to getopt */
 
@@ -412,13 +413,6 @@ if ((highcrap != 0x0) && (highcrap != 0x7)) {code;} }
 
 
 
-/* Leaving r unsigned lets us checks for negative and too big in one shot.
-   The value read goes through the concurrent mark's weak-read barrier
-   (satb_weak_read, below; a no-op without the mark-sweep collector), in
-   the interpreter and in generated C alike. */
-#define wp_to_ref(r)					\
-  ( (size_t)REF_TO_INT(r) >= (size_t) wp_index ?	\
-   e_nil : satb_weak_read((r), wp_table[1+(size_t)REF_TO_INT((r))]) )
 
 
 /* This is used to allocate some storage.  It calls gc when necessary. */
@@ -554,6 +548,48 @@ satb_weak_read(ref_t wp, ref_t v)
   (void)wp;
 #endif
   return v;
+}
+
+/* Entry I of the weak pointer table, which is read without wp_lock
+   (weak.c) while another thread may grow it: the count with acquire,
+   so that an entry it covers is in the table loaded after it, and the
+   table pointer again after the entry, a read from a table superseded
+   meanwhile being made again from the current one (grow_wp_tables
+   keeps the old ones).  The table used to be realloc'ed, and a reader
+   could read the freed one, or a count past its end (GC-6). */
+extern ref_t *wp_table;
+extern int wp_index;
+
+static inline ref_t
+wp_table_get(size_t i)
+{
+  for (;;)
+    {
+      ref_t *t;
+      ref_t v;
+
+      if (i >= (size_t)OAK_LOAD_ACQUIRE(&wp_index))
+	return e_nil;
+      t = OAK_LOAD_ACQUIRE(&wp_table);
+      v = OAK_LOAD_ACQUIRE(&t[1 + i]);
+      if (OAK_LOAD_ACQUIRE(&wp_table) == t)
+	return v;
+    }
+}
+
+/* What the weak pointer R names, or nil.  R as unsigned checks for
+   negative and too big at once.  The value read goes through the
+   concurrent mark's weak-read barrier (satb_weak_read; a no-op without
+   the mark-sweep collector), in the interpreter and in generated C
+   alike. */
+static inline ref_t
+wp_to_ref(ref_t r)
+{
+  size_t i = (size_t)REF_TO_INT(r);
+
+  if (i >= (size_t)OAK_LOAD_ACQUIRE(&wp_index))
+    return e_nil;
+  return satb_weak_read(r, wp_table_get(i));
 }
 
 /* These get slots out of Oaklisp objects, and may be used as lvalues. */

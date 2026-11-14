@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <limits.h>
+#include <string.h>
 #include "config.h"
 #include "data.h"
 #include "xmalloc.h"
@@ -62,6 +63,14 @@ int wp_hashtable_size = 3017;
 
 ref_t *wp_table;		/* wp -> ref */
 int wp_index = 0;		/* number of entries in wp_table */
+
+#ifdef THREADS
+/* The tables grow_wp_tables replaced, kept for readers that may still
+   be reading one (wp_table_get, data.h).  The size doubles each time,
+   from 3000 to at most INT_MAX. */
+static ref_t *wp_retired[40];
+static int wp_retired_count;
+#endif
 
 
 /* A hash table from references to their weak pointers.  This hash
@@ -255,8 +264,14 @@ grow_wp_tables(int needed)
 
   new_hashtable_size = next_hash_prime(2 * new_table_size + 1);
 
+  /* A new table, the old one copied and kept: wp_table_get (data.h)
+     reads the table without wp_lock, so a reader may have loaded the
+     old pointer and still read from it (it reads again from the new
+     one when it sees the pointer change).  realloc freed it under the
+     reader (GC-6).  The superseded tables, each half the size of the
+     next, are kept on a list; without threads there is no reader. */
   new_wp_table =
-    (ref_t *) realloc(wp_table, (size_t)(new_table_size + 1) * sizeof(ref_t));
+    (ref_t *) malloc((size_t)(new_table_size + 1) * sizeof(ref_t));
   if (new_wp_table == NULL)
     {
       fprintf(stderr,
@@ -264,7 +279,22 @@ grow_wp_tables(int needed)
 	      new_table_size);
       exit(EXIT_FAILURE);
     }
-  wp_table = new_wp_table;
+  if (wp_table != NULL)
+    {
+      /* The world loader sets wp_index before it makes room. */
+      int used = wp_index < wp_table_size ? wp_index : wp_table_size;
+
+      memcpy(new_wp_table, wp_table, (size_t)(used + 1) * sizeof(ref_t));
+#ifdef THREADS
+      if (wp_retired_count < (int)(sizeof wp_retired / sizeof wp_retired[0]))
+	wp_retired[wp_retired_count++] = wp_table;
+#else
+      free(wp_table);
+#endif
+    }
+  else
+    new_wp_table[0] = e_false;
+  OAK_STORE_RELEASE(&wp_table, new_wp_table);
   wp_table_size = new_table_size;
 
   new_hashtable =
@@ -344,9 +374,14 @@ ref_to_wp(ref_t r)
 		    if (++i == wp_hashtable_size)
 		      i = 0;
 		}
-	      slot = wp_index++;
+	      slot = wp_index;
 	    }
-	  wp_hashtable[i].obj = wp_table[1 + slot] = r;
+	  /* The entry before the count that covers it: wp_table_get
+	     reads both without wp_lock. */
+	  wp_hashtable[i].obj = r;
+	  OAK_STORE_RELEASE(&wp_table[1 + slot], r);
+	  if (slot == wp_index)
+	    OAK_STORE_RELEASE(&wp_index, slot + 1);
 	  result = wp_hashtable[i].wp = INT_TO_REF(slot);
 	  THREADY(oak_mutex_unlock(&wp_lock));
 	  return result;
