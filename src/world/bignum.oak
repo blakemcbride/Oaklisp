@@ -164,7 +164,11 @@
 (add-method (< (bignum sign digits) x y)
   (let ((ytype (get-type y))
 	(xneg (= sign -1)))
-    (if (eq? ytype fixnum) xneg
+    (cond
+     ((eq? ytype fixnum) xneg)
+     ;; A promise is forced, as numbers' other methods do.
+     ((subtype? ytype forcible) (< x (force y)))
+     (else
 	(let ((yneg (negative? y)))
 	  (cond ((and xneg (not yneg)) #t)
 		((and (not xneg) yneg) #f)
@@ -184,7 +188,7 @@
 		((subtype? ytype rational)
 		 (< (* x (denominator y)) (numerator y)))
 		(else
-		 (error "Domain error in second argument (< ~S ~S)." x y)))))))
+		 (error "Domain error in second argument (< ~S ~S)." x y))))))))
 
 
 
