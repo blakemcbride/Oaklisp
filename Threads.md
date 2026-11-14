@@ -478,7 +478,7 @@ safe (ThreadUpdate.md Phase 3):
 | The native compiler | native-compiler.oak | its per-file state is global, so a native compile holds `*native-compiler-mutex*` throughout; `.ois` summaries are written whole then renamed into place; oakc is a single-threaded build step |
 | Native modules, call-site caches | native.c | `native_lock` around registration and resolution, `site_lock` and a per-site sequence count around fills |
 | Weak pointers | weak.c | a C mutex |
-| `dump-world` | dump-world.oak | refused with more than one OS thread live (`%thread-count`); `--dump` at exit stops the world |
+| `dump-world` | dump-world.oak | refused with more than one OS thread live (`%thread-count`); `--dump` at exit stops the world; a world dumped while a runtime mutex was held (a `load` that dumps) starts with them all free (`%reset-runtime-mutexes` at warm boot, TH-6) |
 | VM registers (`STORE-REG`) | loop.c | per thread: `bp`, `env`, `nargs`, `process`; set at boot only: `t`, `nil`, the types, the subtype and tag-trap tables; `free-ptr` and `cons-limit` under `alloc_lock`; `next-newspace-size` a global knob |
 | Allocation | data.h | TLAB fast path per thread; the slow path under `alloc_lock`; a thread out of memory while a cycle marks parks until the cycle's sweep has begun |
 | Warm boot actions, command line, `features` | warm.oak, cmdline*.oak, hash-reader.oak | boot only, or set rarely; not locked |

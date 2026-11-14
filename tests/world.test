@@ -81,5 +81,23 @@ echo "$out"
 test "$status" = 0 || fail "LOAD-WORLD from a program failed (exit status $status)"
 printf '%s' "$out" | grep -q '(42 20000 399960001 VALUE #T)' || fail "the world LOAD-WORLD loaded lost its state"
 rm -f dw-prog.oak dw-prog.out dw-prog.bin
+
+# A world dumped by a file's own load: in the dumped world the load
+# mutexes start free, so the file loads again (TH-6: it waited for
+# ever on the mutex of the load that dumped).
+cat > dw-load.oak <<'EOF'
+(define dw-load-marker 17)
+(when dw-load-dump? (dump-world "dw-load.bin"))
+EOF
+rm -f dw-load.bin
+oak -- --eval '(define dw-load-dump? #t)' --load dw-load --exit > dw-load.out 2>&1
+test -s dw-load.bin || { cat dw-load.out; fail "the load did not dump"; }
+out=$(limit 60 "$OAKLISP" --batch --world dw-load.bin -- --locale system-locale \
+  --eval '(set! dw-load-dump? #f)' --eval '(load "dw-load")' \
+  --eval '(print (list dw-load-marker (quote again)) standard-output)' --exit 2>&1)
+printf '%s' "$out" | grep -q '(17 AGAIN)$' \
+  || { echo "$out" | tail -3; fail "the dumped world could not load the file again"; }
+rm -f dw-load.oak dw-load.out dw-load.bin
+
 rm -f dumped.bin bogus.bin dumped.hex header.txt
 echo "world test passed"

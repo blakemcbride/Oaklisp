@@ -391,6 +391,8 @@
   ;;; of a dumped world.  The rest is in the world once made, and a
   ;;; dumped world keeps it along with %THREADS-INITIALIZED.
   (init-process-object)
+  (when %threads-initialized
+    (%reset-runtime-mutexes))
   (unless %threads-initialized
     (set! %no-threading #f)
     (set! *symbol-table-mutex* (make-named-mutex 'symbol-table))
@@ -408,6 +410,28 @@
     (set! *threads-mutex* (make-named-mutex 'threads))
     (%thread-register (make thread 'main))
     (set! %threads-initialized #t)))
+
+;;; A dumped world has its mutexes as they were, and one held then --
+;;; the load mutex of the file whose load called DUMP-WORLD, say -- is
+;;; held by a process of the old run, which nothing here can release:
+;;; the runtime's start free, the files' afresh (TH-6).
+
+(define-instance %mutex-reset operation)
+(add-method (%mutex-reset (mutex access-cons owner depth) self)
+  (set! access-cons (cons nil nil))
+  (set! owner #f)
+  (set! depth 0)
+  self)
+
+(define (%reset-runtime-mutexes)
+  (dolist (m (list *symbol-table-mutex* *add-method-mutex*
+		   *expression-table-mutex* *stream-primitive-mutex*
+		   *locale-mutex* *fluid-table-mutex* *mix-types-mutex*
+		   *output-mutex* *native-compiler-mutex* *load-table-mutex*
+		   *threads-mutex* *scheduleQ-mutex*))
+    (when m (%mutex-reset m)))
+  (when *load-mutexes*
+    (set! *load-mutexes* (make-string-hash-table))))
 
 (define (setup-initial-process-object)
   ;;; --pthreads N: the extra heavyweight threads.  The infrastructure
