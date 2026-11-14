@@ -64,12 +64,24 @@ int wp_hashtable_size = 3017;
 ref_t *wp_table;		/* wp -> ref */
 int wp_index = 0;		/* number of entries in wp_table */
 
+/* The generation of each slot of wp_table, as many as it has entries:
+   how many times the slot has been handed out again.  A weak pointer
+   is the slot and its generation (WP_SLOT_BITS, data.h), so the number
+   OBJECT-HASH gave an object that has since been collected never names
+   the slot's next occupant (IO-6: OBJECT-UNHASH of an old number
+   answered whatever object got the slot next).  A slot whose
+   generation reaches WP_GEN_MAX is not handed out again.  Saved in
+   dumped worlds (worldio.c, "weak-generations"). */
+uint32_t *wp_gens;
+
 #ifdef THREADS
 /* The tables grow_wp_tables replaced, kept for readers that may still
    be reading one (wp_table_get, data.h).  The size doubles each time,
    from 3000 to at most INT_MAX. */
 static ref_t *wp_retired[40];
 static int wp_retired_count;
+static uint32_t *wp_gens_retired[40];
+static int wp_gens_retired_count;
 #endif
 
 
@@ -102,11 +114,9 @@ wp_hashtable_entry *wp_hashtable;
    OBJECT-HASH on every key they are handed, an ordinary long running
    program grows it without bound.
 
-   A weak pointer is the slot index itself, so a slot may only be handed
-   out again once nothing can be holding the old index; post_gc_wp()
-   empties a slot exactly when the object it named has been collected,
-   which is the point at which the old index has become permanently
-   dead. */
+   A program may still hold the number OBJECT-HASH gave the object a
+   slot named, so a slot handed out again gets the next generation,
+   and the old number, with the old generation, names nothing. */
 
 static int *wp_free_list = NULL;
 static int wp_free_count = 0;
@@ -125,6 +135,12 @@ void
 init_weakpointer_tables(void)
 {
   wp_table = (ref_t *) xmalloc((wp_table_size + 1) * sizeof(ref_t));
+  wp_gens = (uint32_t *) calloc((size_t)wp_table_size, sizeof(uint32_t));
+  if (wp_gens == NULL)
+    {
+      fprintf(stderr, "\nERROR: no memory for the weak pointer table.\n");
+      exit(EXIT_FAILURE);
+    }
   wp_hashtable =
     (wp_hashtable_entry *) xmalloc(sizeof(wp_hashtable_entry)
 				   * wp_hashtable_size);
@@ -153,6 +169,14 @@ next_hash_prime(int n)
       if (!composite)
 	return candidate;
     }
+}
+
+
+/* The weak pointer for slot I: the slot, its generation above it. */
+static ref_t
+wp_handle(long i)
+{
+  return INT_TO_REF(((intptr_t)wp_gens[i] << WP_SLOT_BITS) | (intptr_t)i);
 }
 
 
@@ -208,7 +232,8 @@ free_wp_slot(int i)
 
 /* Rebuild the weak pointer hash table, and the list of reusable slots,
    from the information in the table that takes weak pointers to objects.
-   The caller holds wp_lock. */
+   A slot at the last generation is not reusable.  The caller holds
+   wp_lock. */
 void
 rebuild_wp_hashtable_locked(void)
 {
@@ -221,8 +246,8 @@ rebuild_wp_hashtable_locked(void)
 
   for (i = 0; i < wp_index; i++)
     if (wp_table[1 + i] != e_false)
-      enter_wp(wp_table[1 + i], INT_TO_REF(i));
-    else
+      enter_wp(wp_table[1 + i], wp_handle(i));
+    else if (wp_gens[i] < WP_GEN_MAX)
       free_wp_slot((int)i);
 }
 
@@ -245,9 +270,17 @@ grow_wp_tables(int needed)
 {
   int new_table_size = wp_table_size;
   ref_t *new_wp_table;
+  uint32_t *new_gens;
   wp_hashtable_entry *new_hashtable;
   int new_hashtable_size;
 
+  if ((intptr_t)needed > WP_SLOT_LIMIT)
+    {
+      fprintf(stderr,
+	      "\nFatal error: too many weak pointers (%d requested, at most"
+	      " %ld).\n", needed, (long)WP_SLOT_LIMIT);
+      exit(EXIT_FAILURE);
+    }
   if (new_table_size < 1)
     new_table_size = 3000;
   while (new_table_size < needed)
@@ -261,6 +294,8 @@ grow_wp_tables(int needed)
 	}
       new_table_size *= 2;
     }
+  if ((intptr_t)new_table_size > WP_SLOT_LIMIT)
+    new_table_size = (int)WP_SLOT_LIMIT;
 
   new_hashtable_size = next_hash_prime(2 * new_table_size + 1);
 
@@ -272,7 +307,8 @@ grow_wp_tables(int needed)
      next, are kept on a list; without threads there is no reader. */
   new_wp_table =
     (ref_t *) malloc((size_t)(new_table_size + 1) * sizeof(ref_t));
-  if (new_wp_table == NULL)
+  new_gens = (uint32_t *) calloc((size_t)new_table_size, sizeof(uint32_t));
+  if (new_wp_table == NULL || new_gens == NULL)
     {
       fprintf(stderr,
 	      "\nERROR: unable to grow the weak pointer table to %d entries.\n",
@@ -285,15 +321,23 @@ grow_wp_tables(int needed)
       int used = wp_index < wp_table_size ? wp_index : wp_table_size;
 
       memcpy(new_wp_table, wp_table, (size_t)(used + 1) * sizeof(ref_t));
+      memcpy(new_gens, wp_gens, (size_t)used * sizeof(uint32_t));
 #ifdef THREADS
       if (wp_retired_count < (int)(sizeof wp_retired / sizeof wp_retired[0]))
 	wp_retired[wp_retired_count++] = wp_table;
+      if (wp_gens_retired_count
+	  < (int)(sizeof wp_gens_retired / sizeof wp_gens_retired[0]))
+	wp_gens_retired[wp_gens_retired_count++] = wp_gens;
 #else
       free(wp_table);
+      free(wp_gens);
 #endif
     }
   else
     new_wp_table[0] = e_false;
+  /* The generations first: a reader that sees the new table sees
+     them (wp_gen_get, data.h). */
+  OAK_STORE_RELEASE(&wp_gens, new_gens);
   OAK_STORE_RELEASE(&wp_table, new_wp_table);
   wp_table_size = new_table_size;
 
@@ -355,15 +399,26 @@ ref_to_wp(ref_t r)
 	{
 	  /* Make a new weak pointer, installing it in both tables.  A
 	     slot freed by a previous collection is reused in preference
-	     to extending the table.  Only when there is none does the
-	     table grow, and then it may need to grow first if it is full
-	     or the hash table is getting crowded; growing rehashes, so
-	     the probe has to be restarted afterwards. */
-	  int slot;
+	     to extending the table, at its next generation, written
+	     before the entry: a reader of the entry (wp_to_ref, data.h)
+	     reads the generation after it.  Only when there is none
+	     does the table grow, and then it may need to grow first if
+	     it is full or the hash table is getting crowded; growing
+	     rehashes, so the probe has to be restarted afterwards. */
+	  int slot = -1;
 
-	  if (wp_free_count > 0)
-	    slot = wp_free_list[--wp_free_count];
-	  else
+	  while (wp_free_count > 0)
+	    {
+	      int s = wp_free_list[--wp_free_count];
+
+	      if (wp_gens[s] < WP_GEN_MAX)
+		{
+		  slot = s;
+		  OAK_STORE_RELEASE(&wp_gens[s], wp_gens[s] + 1);
+		  break;
+		}
+	    }
+	  if (slot < 0)
 	    {
 	      if (wp_index >= wp_table_size
 		  || 2 * (wp_index + 1) >= wp_hashtable_size)
@@ -382,7 +437,7 @@ ref_to_wp(ref_t r)
 	  OAK_STORE_RELEASE(&wp_table[1 + slot], r);
 	  if (slot == wp_index)
 	    OAK_STORE_RELEASE(&wp_index, slot + 1);
-	  result = wp_hashtable[i].wp = INT_TO_REF(slot);
+	  result = wp_hashtable[i].wp = wp_handle(slot);
 	  THREADY(oak_mutex_unlock(&wp_lock));
 	  return result;
 	}

@@ -24,7 +24,7 @@
  *
  *   ;oaklisp-bytecode word-size=32 instructions-per-ref=2
  *   ;oaklisp-world format=cold word-size=64 instructions-per-ref=4 chars-per-word=7
- *   ;oaklisp-world format=binary endian=little word-size=64 instructions-per-ref=4 chars-per-word=7
+ *   ;oaklisp-world format=binary endian=little word-size=64 instructions-per-ref=4 chars-per-word=7 weak-generations=1
  *
  * The line starts with ";oaklisp-" (so the Oaklisp reader treats it
  * as a comment) followed by whitespace-separated key=value pairs.
@@ -60,6 +60,8 @@ typedef struct {
   int instrs_per_ref;		/* 2 (or 4), 0 if unspecified */
   int chars_per_word;		/* characters packed per string word (3
 				   or 7); 0 if unspecified, meaning 3 */
+  int weak_generations;		/* world: 1 if the weak pointer table's
+				   generations follow it; 0 if absent */
 } oak_header_t;
 
 /* Copy at most n-1 chars of src into dst, NUL terminated. */
@@ -113,6 +115,8 @@ oak_parse_header(const char *line, oak_header_t *h)
 	  h->instrs_per_ref = atoi(val);
 	else if (klen == 14 && !strncmp(key, "chars-per-word", 14))
 	  h->chars_per_word = atoi(val);
+	else if (klen == 16 && !strncmp(key, "weak-generations", 16))
+	  h->weak_generations = atoi(val);
 	/* else: unknown key, ignored for forward compatibility */
       }
     }

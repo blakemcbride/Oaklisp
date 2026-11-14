@@ -92,11 +92,14 @@ naming the architecture it is for:
 \begin{verbatim}
 ;oaklisp-bytecode word-size=64 instructions-per-ref=2
 ;oaklisp-world format=cold word-size=64 instructions-per-ref=4 chars-per-word=7
-;oaklisp-world format=binary endian=little word-size=64 instructions-per-ref=2 chars-per-word=7
+;oaklisp-world format=binary endian=little word-size=64 instructions-per-ref=2 chars-per-word=7 weak-generations=1
 \end{verbatim}
 World files also record how many characters a string packs into each
 word (\ref{sec:string}): seven with 64-bit references, three with
-32-bit ones.
+32-bit ones.  A dumped world says \texttt{weak-generations=1}: the weak
+pointer table is followed by the generations of its slots
+(section~\ref{sec:weak}), which a cold world, all of whose slots
+are at generation zero, omits.
 A world image then contains a header which gives the length of the
 various segments and the values of some registers, followed by a
 memory image with pointers given as offsets from the beginning of the

@@ -193,13 +193,20 @@
 
 ;;; LIB-2: an EQUAL-HASH-TABLE hashes fixnum and character keys on their
 ;;; own bits; each one looked up made a weak pointer, never freed.
+;;; The slots compared are the weak pointers' low 24 bits (IO-6 put a
+;;; generation above the slot).  Slots freed earlier, handed out again
+;;; first, are used up beforehand, so that both come from the end of
+;;; the table, where the keys' weak pointers would have gone.
+(define (rg-lib2-slot x) (modulo (object-hash x) 16777216))
 (check "LIB-2 fixnum and character keys make no weak pointers"
        (let* ((tb (make-equal-hash-table))
-	      (before (object-hash (list 'rg-lib2-a))))
+	      (fill (map (lambda (i) (let ((x (list i))) (object-hash x) x))
+			 (iota0 3000)))
+	      (before (rg-lib2-slot (list 'rg-lib2-a))))
 	 (dotimes (i 5000)
 	   (present? tb (+ 70000000 i))
 	   (present? tb (#^character (modulo i 256))))
-	 (< (- (object-hash (list 'rg-lib2-b)) before) 100))
+	 (and fill (< (- (rg-lib2-slot (list 'rg-lib2-b)) before) 100)))
        #t)
 
 ;;; LIB-3: LENGTH, REVERSE, COPY, EQUAL? and PRINT walk a proper list

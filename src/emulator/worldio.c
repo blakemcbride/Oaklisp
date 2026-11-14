@@ -65,6 +65,8 @@ void xfread(void *ptr, size_t size, size_t nmemb, FILE *stream)
  *
  * <size of weak pointer table>
  * <contents of weak pointer table>
+ * <generations of its slots, as many, raw, if the header says
+ *  weak-generations=1: a dumped world; a cold one has none, all 0>
  */
 
 
@@ -89,7 +91,7 @@ world_header(const char *format)
 {
   static char buf[OAK_HEADER_MAX];
   snprintf(buf, sizeof(buf),
-	   ";oaklisp-world format=%s endian=%s word-size=%d instructions-per-ref=%d chars-per-word=%d\n",
+	   ";oaklisp-world format=%s endian=%s word-size=%d instructions-per-ref=%d chars-per-word=%d weak-generations=1\n",
 	   format, OAK_ENDIAN_NAME, OAK_WORD_SIZE, INSTRS_PER_REF, CHARS_PER_WORD);
   return buf;
 }
@@ -323,6 +325,14 @@ dump_binary_world(FILE *wfp, bool just_new)
       CONTIGIFY(theref);
       fwrite((const void *)&theref, sizeof(ref_t), 1, wfp);
     }
+
+  /* Their generations (weak.c), which the numbers OBJECT-HASH gave
+     out hold. */
+  for (imod = 0; imod < wp_index; imod++)
+    {
+      theref = (ref_t) wp_gens[imod];
+      fwrite((const void *)&theref, sizeof(ref_t), 1, wfp);
+    }
 }
 
 
@@ -382,6 +392,16 @@ dump_ascii_world(FILE *wfp, bool just_new)
       theref = wp_table[1 + i];
       CONTIGIFY(theref);
       fprintf(wfp, control_string, (size_t)theref);
+      eighter = (eighter + 1) % 8;
+    }
+
+  /* And their generations. */
+  eighter = 0;
+  for (i = 0; i < wp_index; i++)
+    {
+      if (eighter == 0)
+	fprintf(wfp, "\n");
+      fprintf(wfp, control_string, (size_t)wp_gens[i]);
       eighter = (eighter + 1) % 8;
     }
 }
@@ -656,6 +676,7 @@ static void
 read_world_stream(FILE * d, const char *str)
 {
   int magichar;
+  bool has_gens = false;
 
   magichar = getc(d);
   input_is_binary = 0;
@@ -668,6 +689,7 @@ read_world_stream(FILE * d, const char *str)
 	  exit(EXIT_FAILURE);
 	}
       check_world_header(str, &h);
+      has_gens = h.weak_generations == 1;
       if (!strcmp(h.format, "binary"))
 	input_is_binary = 1;
       else if (strcmp(h.format, "cold") && strcmp(h.format, "hex"))
@@ -776,6 +798,7 @@ read_world_stream(FILE * d, const char *str)
       long left = bytes_left(d);
 
       if ((ssize_t)wp_count < 0 || wp_count >= (ref_t)INT_MAX
+	  || (intptr_t)wp_count > WP_SLOT_LIMIT
 	  || (left >= 0 && (size_t)wp_count > REFS_IN(left)))
 	{
 	  fprintf(stderr,
@@ -807,6 +830,27 @@ read_world_stream(FILE * d, const char *str)
 	  *mptr++ = next;
 	  --load_count;
 	}
+
+    /* The slots' generations (weak.c): those the world was dumped
+       with, or 0 in a cold world and one from before them. */
+    memset(wp_gens, 0, (size_t)wp_table_size * sizeof(uint32_t));
+    if (has_gens)
+      {
+	int k;
+
+	for (k = 0; k < wp_index; k++)
+	  {
+	    ref_t g = read_ref(d);
+
+	    if (g > (ref_t)WP_GEN_MAX)
+	      {
+		fprintf(stderr, "Error (loading world): bogus weak pointer"
+			" generation %zu.\n", (size_t)g);
+		exit(EXIT_FAILURE);
+	      }
+	    wp_gens[k] = (uint32_t)g;
+	  }
+      }
   }
 
   /* The weak pointer hash table is rebuilt when e_nil is set. */

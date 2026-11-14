@@ -3398,9 +3398,8 @@ ms_weak_init(void)
 }
 
 ref_t
-ms_weak_read_window(ref_t wp)
+ms_weak_read_window(size_t i)
 {
-    size_t i = (size_t)REF_TO_INT(wp);
     ref_t v;
 
     oak_mutex_lock(&ms_weak_lock);

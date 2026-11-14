@@ -132,11 +132,14 @@ for, which the emulator, the loader, and the linkers check:
 
 	;oaklisp-bytecode word-size=32 instructions-per-ref=2
 	;oaklisp-world format=cold word-size=64 instructions-per-ref=2 chars-per-word=7
-	;oaklisp-world format=binary endian=little word-size=64 instructions-per-ref=2 chars-per-word=7
+	;oaklisp-world format=binary endian=little word-size=64 instructions-per-ref=2 chars-per-word=7 weak-generations=1
 
 World headers also record how many characters are packed into each
 word of a string: 7 with 64-bit references, 3 with 32-bit ones
-(a header without the field means 3).
+(a header without the field means 3).  `weak-generations=1` says
+the weak pointer table is followed by the generation of each slot
+(weak.c), so that a number OBJECT-HASH gave out names no other object
+once its slot is reused; without it every slot is at generation 0.
 
 Files without a header are accepted and assumed to be bc2 bytecode,
 or, for binary worlds, are identified by their magic bytes (four

@@ -419,7 +419,7 @@ bool ms_weak_alive(ref_t ref);
    (the per-thread barrier buffers are not drained after a thread's
    last flush), and once it is final such an object reads as nil. */
 extern int gc_weak_window;
-ref_t ms_weak_read_window(ref_t wp);
+ref_t ms_weak_read_window(size_t slot);
 void ms_weak_init(void);
 #endif
 

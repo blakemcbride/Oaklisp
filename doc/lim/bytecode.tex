@@ -269,16 +269,18 @@ Weak pointers are implemented directly by bytecodes because the
 emulator handles all details of storage allocation and reclamation
 directly.  Weak pointers are represented by integers.  Each time
 \df{object-hash} is called the argument is looked up in the
-\emph{weak pointer hash table}.  If no entry is found, a counter is
-incremented and the value of that counter is returned.  An entry is
-made in the \emph{weak pointer table} at an index corresponding to the
-current value of the counter, so that the weak pointer can be used to
-get back the original reference, and an entry is make in the weak
-pointer hash table to ensure that if the weak pointer to the same
-object is requested twice, the same number will be returned both
-times.  After a garbage collection the weak pointer table is scanned
-and entries to objects which have been reclaimed are discarded, the
-weak pointer hash table is cleared, and the data in the weak pointer
-table is entered into the weak pointer hash table.  Although these
-algorithms are poor if objects with weak pointers to them are
-frequently reclaimed, in practice this has not been a problem.
+\emph{weak pointer hash table}.  If no entry is found, the object is
+given a slot in the \emph{weak pointer table}, so that the weak
+pointer can be used to get back the original reference, and an entry
+is made in the weak pointer hash table to ensure that if the weak
+pointer to the same object is requested twice, the same number will
+be returned both times.  After a garbage collection the weak pointer
+table is scanned and entries to objects which have been reclaimed are
+discarded, the weak pointer hash table is cleared, and the data in the
+weak pointer table is entered into the weak pointer hash table.  A
+discarded slot is handed out again, at its next \emph{generation}: the
+weak pointer is the slot index with the slot's generation above it
+(31 bits up with 64-bit references, 24 with 32-bit ones), so a number
+\df{object-hash} gave out for an object since reclaimed never names
+another object, and \df{object-unhash} of it returns \#f.  The
+generations are saved in dumped worlds.

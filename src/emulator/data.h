@@ -545,14 +545,14 @@ extern void ms_verify_log_alloc(ref_t *p, int path, size_t words);
    ending with an object handed out and not marked, and answers nil
    for one the mark did not reach once it is over. */
 static inline ref_t
-satb_weak_read(ref_t wp, ref_t v)
+satb_weak_read(size_t slot, ref_t v)
 {
   SATB_READ_WEAK(v);
 #if defined(USE_MARK_SWEEP) && defined(THREADS)
   if (OAK_UNLIKELY(OAK_LOAD_RELAXED(&gc_weak_window)))
-    return ms_weak_read_window(wp);
+    return ms_weak_read_window(slot);
 #else
-  (void)wp;
+  (void)slot;
 #endif
   return v;
 }
@@ -566,6 +566,19 @@ satb_weak_read(ref_t wp, ref_t v)
    could read the freed one, or a count past its end (GC-6). */
 extern ref_t *wp_table;
 extern int wp_index;
+extern uint32_t *wp_gens;
+
+/* A weak pointer is a fixnum: its slot in the table in the low
+   WP_SLOT_BITS bits, the slot's generation (weak.c) above them, at
+   most WP_GEN_MAX, so that it stays a nonnegative fixnum. */
+#if OAK_WORD_SIZE == 64
+#define WP_SLOT_BITS	31
+#else
+#define WP_SLOT_BITS	24
+#endif
+#define WP_SLOT_LIMIT	((intptr_t)1 << WP_SLOT_BITS)
+#define WP_GEN_MAX \
+  ((uint32_t)(((intptr_t)1 << (OAK_WORD_SIZE - TAGSIZE - 1 - WP_SLOT_BITS)) - 1))
 
 static inline ref_t
 wp_table_get(size_t i)
@@ -584,19 +597,40 @@ wp_table_get(size_t i)
     }
 }
 
-/* What the weak pointer R names, or nil.  R as unsigned checks for
-   negative and too big at once.  The value read goes through the
-   concurrent mark's weak-read barrier (satb_weak_read; a no-op without
-   the mark-sweep collector), in the interpreter and in generated C
-   alike. */
+/* The generation of slot I, read as wp_table_get reads the entry
+   (grow_wp_tables publishes the generations before the table). */
+static inline uint32_t
+wp_gen_get(size_t i)
+{
+  for (;;)
+    {
+      uint32_t *g = OAK_LOAD_ACQUIRE(&wp_gens);
+      uint32_t v = OAK_LOAD_ACQUIRE(&g[i]);
+
+      if (OAK_LOAD_ACQUIRE(&wp_gens) == g)
+	return v;
+    }
+}
+
+/* What the weak pointer R names, or nil: nil too when its slot has
+   been handed out again since, at a later generation, which is read
+   after the entry (ref_to_wp writes it before).  The value read goes
+   through the concurrent mark's weak-read barrier (satb_weak_read; a
+   no-op without the mark-sweep collector), in the interpreter and in
+   generated C alike. */
 static inline ref_t
 wp_to_ref(ref_t r)
 {
-  size_t i = (size_t)REF_TO_INT(r);
+  intptr_t h = (intptr_t)REF_TO_INT(r);
+  size_t i = (size_t)(h & (WP_SLOT_LIMIT - 1));
+  ref_t v;
 
-  if (i >= (size_t)OAK_LOAD_ACQUIRE(&wp_index))
+  if (h < 0 || i >= (size_t)OAK_LOAD_ACQUIRE(&wp_index))
     return e_nil;
-  return satb_weak_read(r, wp_table_get(i));
+  v = satb_weak_read(i, wp_table_get(i));
+  if (wp_gen_get(i) != (uint32_t)(h >> WP_SLOT_BITS))
+    return e_nil;
+  return v;
 }
 
 /* These get slots out of Oaklisp objects, and may be used as lvalues. */
