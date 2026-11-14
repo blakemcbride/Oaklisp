@@ -190,3 +190,14 @@
        (rg-caught (lambda () (rg-sop2 (make rg-sup)))) 'caught)
 (check "IN-4 call of a pair"
        (rg-caught (lambda () ((cons '() rg-sup) (make rg-sup)))) 'caught)
+
+;;; LIB-2: an EQUAL-HASH-TABLE hashes fixnum and character keys on their
+;;; own bits; each one looked up made a weak pointer, never freed.
+(check "LIB-2 fixnum and character keys make no weak pointers"
+       (let* ((tb (make-equal-hash-table))
+	      (before (object-hash (list 'rg-lib2-a))))
+	 (dotimes (i 5000)
+	   (present? tb (+ 70000000 i))
+	   (present? tb (#^character (modulo i 256))))
+	 (< (- (object-hash (list 'rg-lib2-b)) before) 100))
+       #t)

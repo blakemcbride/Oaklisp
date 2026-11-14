@@ -280,8 +280,12 @@
 
 (define-instance hash-key operation)
 
+;;; An immediate hashes on its own bits, as in EQ-HASH-KEY above: its
+;;; OBJECT-HASH entry was never freed, so every fixnum or character
+;;; key looked up added one for good (LIB-2).
+
 (add-method (hash-key (object) x)
-  (object-hash x))
+  (eq-hash-key x))
 
 (define (tree-hash-aux x d)
   (cond ((= d 4) #x162534)
