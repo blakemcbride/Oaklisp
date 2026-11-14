@@ -428,7 +428,11 @@ with threads):**
 A TLAB is retired (`ms_tlab_retire`: its unused space zeroed and
 given an objstart bit, so that the sweep can reclaim it and no
 object's extent absorbs it) when its thread replaces it, at the
-thread's first handshake of a cycle, and when the thread exits; the
+thread's first handshake of a cycle, and when the thread exits
+(`ms_thread_retire_tlab`, by the thread itself, as at its handshake:
+unparked and with no lock, before its buffer is handed over and it
+is marked dead; retired later, a tail the sweep had already freed
+would be zeroed under a live object); the
 single-threaded cycle and verify mode retire them all at once
 (`ms_tlab_retire_all`).
 

@@ -200,6 +200,9 @@ void ms_gc_release(void);
    occupant (ms_thread_slot_reset). */
 void ms_handshake_poll(int idx);
 void ms_thread_exiting(int idx);
+#ifdef THREADS
+void ms_thread_retire_tlab(int idx);
+#endif
 void ms_thread_slot_reset(int idx);
 #endif
 /* Verify mode: the index of the thread that has the world stopped,

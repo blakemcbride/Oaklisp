@@ -1782,6 +1782,30 @@ ms_handshake_round(const char *what)
     gc_stats_end(&timer, GC_EV_ROUND, what);
 }
 
+#ifdef THREADS
+/* A thread about to exit: its TLAB, retired by the thread itself while
+   it still counts as live, before it is marked dead (GC-5).  Marked
+   dead first, the TLAB was nobody's: the rounds skip a dead thread, so
+   no handshake retired it, and its unused tail, below sweep_top with no
+   object start, was swept free and handed out again; the retire that
+   came later zeroed live words and set an object start inside a live
+   object.  As at the thread's own first handshake (ms_scan_self): no
+   lock, and not parked -- a cycle cannot get past a live thread that
+   has not done its part, and what another thread sweeps meanwhile is
+   no TLAB of ours.  Parked, it let the GC thread make a handshake for
+   it, handing the barrier buffer over while ms_thread_exiting did too:
+   the buffer went to the marker twice and was freed twice. */
+void
+ms_thread_retire_tlab(int idx)
+{
+    ms_tlab_retire(tlab_cursor_array[idx], tlab_end_array[idx]);
+    tlab_cursor_array[idx] = NULL;
+    tlab_end_array[idx] = NULL;
+    tlab_base_array[idx] = NULL;
+    tlab_bm_array[idx] = NULL;
+}
+#endif
+
 /* A thread about to exit: its buffer goes to the marker (its stacks
    go away, so nothing else of it is a root).  From the thread, before
    it is marked dead; and again from its slot's destructor. */

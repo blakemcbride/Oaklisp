@@ -97,9 +97,10 @@ oak_thread_exit_unwind(void)
      rather than making a collection that is already waiting on our
      handshake flag wait for the thread-local destructor to run.
      free_registers repeats this when the thread actually exits.  The
-     barrier buffer goes to the marker first: a round skips a dead
-     thread. */
+     TLAB is retired and the barrier buffer goes to the marker first: a
+     round skips a dead thread. */
 #ifdef USE_MARK_SWEEP
+  ms_thread_retire_tlab(my_index);
   ms_thread_exiting(my_index);
 #endif
   GC_THREAD_DEAD_SET(my_index, 1);
@@ -541,9 +542,11 @@ void free_registers (void *arg)
 
   /* Announce the slot is gone before doing anything that can block, so
      a collection that is already waiting on our handshake flag is free
-     to finish.  The barrier buffer goes to the marker first (a second
-     time, after oak_thread_exit_unwind, is nothing). */
+     to finish.  The TLAB is retired and the barrier buffer goes to the
+     marker first (a second time, after oak_thread_exit_unwind, is
+     nothing). */
 #ifdef USE_MARK_SWEEP
+  ms_thread_retire_tlab(i);
   ms_thread_exiting(i);
 #endif
   GC_THREAD_DEAD_SET(i, 1);
@@ -573,19 +576,6 @@ void free_registers (void *arg)
       free(register_array[i]);
       register_array[i] = NULL;
     }
-
-#ifdef USE_MARK_SWEEP
-  /* Retire the TLAB here rather than leaving it for the collector: once
-     the slot is recycled the next occupant overwrites these pointers,
-     and the unused tail would then have no objstart bit for the sweep
-     to find.  Holding gc_lock means no stop-the-world pause -- and so
-     no ms_tlab_retire_all -- is running. */
-  ms_tlab_retire(tlab_cursor_array[i], tlab_end_array[i]);
-  tlab_cursor_array[i] = NULL;
-  tlab_end_array[i] = NULL;
-  tlab_base_array[i] = NULL;
-  tlab_bm_array[i] = NULL;
-#endif
 
   oak_mutex_unlock(&gc_lock);
 

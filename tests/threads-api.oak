@@ -247,6 +247,23 @@
 		   (trial (+ j 1) (if (eq? (op inst) 'new) stale (+ stale 1))))))))
        0)
 
+;;; GC-5: threads that allocate and exit while another collects: an
+;;; exiting thread's TLAB is retired before it is marked dead, not after,
+;;; when a cycle may already have swept and reused its tail.
+(check "GC-5: threads exiting while collections run"
+       (let ((keep (let loop ((i 0) (acc '()))
+		     (if (= i 20000) acc (loop (+ i 1) (cons (list i) acc))))))
+	 (let loop ((n 0) (sum 0))
+	   (if (= n 150)
+	       (list sum (length keep) (car (car keep)))
+	       (let ((t (make-thread
+			 (lambda ()
+			   (length (let fill ((j 0) (l '()))
+				     (if (= j 300) l (fill (+ j 1) (cons j l)))))))))
+		 (dotimes (k 200) (make simple-vector 20))
+		 (loop (+ n 1) (+ sum (thread-join t)))))))
+       '(45000 20000 19999))
+
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))
 (load (append (file-base (#^string (fluid oaklisp-examples))) "producer-consumer"))
