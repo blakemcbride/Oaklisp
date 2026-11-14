@@ -2300,7 +2300,6 @@ loop(ref_t initial_tos)
 		       rename. */
 		    ref_t z;
 		    char *first, *second;
-		    struct stat st1, st2;
 
 		    {
 		      ref_t *second_loc;
@@ -2318,10 +2317,7 @@ loop(ref_t initial_tos)
 					 REF_TO_INT(y));
 		    second = oak_c_string((ref_t *) LOC_TO_PTR(z),
 					  REF_TO_INT(PEEKVAL()));
-		    PEEKVAL()
-		      = (stat(first, &st1) == 0
-			 && stat(second, &st2) == 0
-			 && st1.st_mtime > st2.st_mtime) ? e_t : e_nil;
+		    PEEKVAL() = oak_file_newer(first, second) ? e_t : e_nil;
 		    free(first);
 		    free(second);
 		  }

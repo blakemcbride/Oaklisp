@@ -32,5 +32,6 @@ extern void alloc_space(space_t * pspace, size_t size_requested);
 extern void free_space(space_t * pspace);
 extern void realloc_space(space_t * pspace, size_t size_requested);
 char *oak_c_string(ref_t * oakstr, int len);
+bool oak_file_newer(const char *first, const char *second);
 
 #endif

@@ -301,6 +301,9 @@ AC_CHECK_FUNCS([strerror],,
  [AC_MSG_ERROR([required library function unavailable])])
 AC_CHECK_FUNCS([GetTickCount getrusage gettimeofday clock])
 AC_CHECK_FUNCS([fmemopen])
+# Modification times to the nanosecond, for file-newer? (IO-10).
+AC_CHECK_MEMBERS([struct stat.st_mtim.tv_nsec, struct stat.st_mtimespec.tv_nsec],,,
+		 [[#include <sys/stat.h>]])
 
 # Natively compiled code (src/world/native-compiler.oak) is built into
 # shared objects that the emulator loads with dlopen.  They refer to

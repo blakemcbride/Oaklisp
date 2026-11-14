@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <sys/stat.h>
 #undef NDEBUG
 #include <assert.h>
 #include "config.h"
@@ -152,6 +153,28 @@ oak_c_string_fill(ref_t * oakstr, char *cstring, int len)
 }
 
 
+
+/* Whether FIRST was modified after SECOND, both existing: to the
+   nanosecond where the system keeps that, so that a source edited in
+   the second its object was written still counts as newer (IO-10). */
+bool
+oak_file_newer(const char *first, const char *second)
+{
+  struct stat st1, st2;
+  long ns1 = 0, ns2 = 0;
+
+  if (stat(first, &st1) != 0 || stat(second, &st2) != 0)
+    return false;
+#if defined(HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC)
+  ns1 = st1.st_mtim.tv_nsec;
+  ns2 = st2.st_mtim.tv_nsec;
+#elif defined(HAVE_STRUCT_STAT_ST_MTIMESPEC_TV_NSEC)
+  ns1 = st1.st_mtimespec.tv_nsec;
+  ns2 = st2.st_mtimespec.tv_nsec;
+#endif
+  return st1.st_mtime > st2.st_mtime
+    || (st1.st_mtime == st2.st_mtime && ns1 > ns2);
+}
 
 char *
 oak_c_string(ref_t * oakstr, int len)
