@@ -68,7 +68,6 @@ OAKC_GC='@OAKC_GC@'
 
 EMUDIR=$builddir/src/emulator
 OAKLISP=${OAKC_OAKLISP:-$EMUDIR/oaklisp}
-INCLUDES="-DHAVE_CONFIG_H $OAKC_FAST $OAKC_THREADS $OAKC_GC -I$srcdir/src/emulator -I$builddir"
 
 out=
 locale=system-locale
@@ -78,17 +77,28 @@ engine=native
 strip=no
 wp=no
 irbind=
-sources=
+srcs=
 evals=
+evals_c=
 
 fail() { echo "oakc: $*" >&2; exit 1; }
 
+# The text of $1 inside an Oaklisp string literal.
+oakstr() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
+# The text of $1 inside a C string literal: every byte in octal, so
+# that quotes, backslashes and newlines all come through.
+cstr() { printf '%s' "$1" | od -An -v -to1 | tr -s ' \n' '\n\n' \
+	   | sed '/^$/d; s/^/\\/' | tr -d '\n'; }
+
 while test $# -gt 0; do
   case $1 in
-    -o) out=$2; shift 2;;
+    -o) test $# -ge 2 || fail "-o needs a file name"
+	out=$2; shift 2;;
     --eval) test $# -ge 2 || fail "--eval needs an expression"
 	    evals="$evals
-$2"; shift 2;;
+$2"
+	    evals_c="$evals_c
+  \"--eval\", \"$(cstr "$2")\","; shift 2;;
     --locale) locale=$2; shift 2;;
     --runtime) runtime=$2; shift 2;;
     -w|--whole-program) wp=yes; shift;;
@@ -98,11 +108,15 @@ $2"; shift 2;;
     --keep) keep=yes; shift;;
     -h|--help) sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     -*) fail "unknown option $1";;
-    *) sources="$sources $1"; shift;;
+    *) case $1 in *'
+'*) fail "a source name may not hold a newline";; esac
+       test -n "$srcs" && srcs="$srcs
+"
+       srcs="$srcs$1"; shift;;
   esac
 done
 
-test -n "$sources" || fail "no source files (oakc --help)"
+test -n "$srcs" || fail "no source files (oakc --help)"
 test $strip = yes && test $engine = embedded \
   && fail "--strip and --interpreter exclude each other: eval needs the locales"
 test -x "$OAKLISP" || fail "no emulator at $OAKLISP (build the tree first)"
@@ -110,48 +124,96 @@ test -f "$runtime/oakworld.bin" && test -f "$runtime/liboaknat.a" \
   || fail "no native runtime in $runtime (make -C src/world native-world)"
 runtime=`cd "$runtime" && pwd`
 WORLD=$runtime/oakworld.bin
-RUNTIME_MODS=`for m in "$runtime"/*.so; do printf ' --native-module %s' "$m"; done`
+
+# The positional parameters hold the runtime's modules as emulator
+# options from here on, each path a word of its own.
+set --
+for m in "$runtime"/*.so; do set -- "$@" --native-module "$m"; done
+
+# Compiling C: the configuration's flags are word lists; the paths are
+# single words.
+cc_c() {
+  $CC $CFLAGS -DHAVE_CONFIG_H $OAKC_FAST $OAKC_THREADS $OAKC_GC \
+    -I"$srcdir/src/emulator" -I"$builddir" -DON_STATIC "$@"
+}
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/oakc.XXXXXX") || fail "mktemp failed"
 test $keep = yes || trap 'rm -rf "$work"' 0
 test $keep = yes && echo "oakc: work directory $work"
 
+# Each file compiles into a directory of its own, $work/N, so that two
+# sources of one name (lib/util.oak, app/util.oak) do not collide;
+# $work/N/stem holds its source's name without .oak, and $work/N/name
+# the name its C names and prelude cells are made from (#*native-file-
+# name): the base name and N, so they are distinct too.
+
 # 1. Compile each source to C, strictly: an executable has no emulator
-#    to escape to.  compile_one STEM BASE BINDS BEFORE runs the
-#    compiler with the given extra fluid bindings, after loading the
-#    sources BEFORE it, as --load in order would leave them: their
-#    macros, and the functions those macros call, are there to expand
-#    this file (their top-level code runs at build time).  The C
-#    compiler never runs in the emulator (oakc compiles below, with
-#    -DON_STATIC).
+#    to escape to.  compile_one DIR BINDS BEFORE [emulator options]
+#    runs the compiler with the given extra fluid bindings, after
+#    loading the sources BEFORE it (Oaklisp forms), as --load in order
+#    would leave them: their macros, and the functions those macros
+#    call, are there to expand this file (their top-level code runs at
+#    build time).  The C compiler never runs in the emulator (oakc
+#    compiles below, with -DON_STATIC).
 compile_one() {
-  loads=
-  for p in $4; do loads="$loads (load \"$p\" $locale)"; done
-  "$OAKLISP" --batch $RUNTIME_MODS --world "$WORLD" -- \
+  c_dir=$1 c_binds=$2 c_before=$3; shift 3
+  c_stem=$(cat "$c_dir/stem") c_name=$(cat "$c_dir/name")
+  "$OAKLISP" --batch "$@" --world "$WORLD" -- \
     --locale compiler-locale \
-    --outdir "$work" \
-    --eval "(block$loads #t)" \
-    --eval "(bind ((#*compiler-noisiness 0) (#*native-strict? #t) (#*native-emit-only? #t) $irbind$3) (native-compile-file $locale \"$1\"))" \
-    --exit >"$work/$2.compile.log" 2>&1 \
-    || { cat "$work/$2.compile.log" >&2; fail "compiling $1 failed"; }
-  test -f "$work/$2.c" || { cat "$work/$2.compile.log" >&2
-			    fail "no C for $1"; }
+    --outdir "$c_dir" \
+    --eval "(block$c_before #t)" \
+    --eval "(bind ((#*compiler-noisiness 0) (#*native-strict? #t) (#*native-emit-only? #t) (#*native-file-name \"$(oakstr "$c_name")\") $irbind$c_binds) (native-compile-file $locale \"$(oakstr "$c_stem")\"))" \
+    --exit </dev/null >"$c_dir/compile.log" 2>&1 \
+    || { cat "$c_dir/compile.log" >&2; fail "compiling $c_stem.oak failed"; }
+  test -f "$c_dir/$(basename "$c_stem").c" || { cat "$c_dir/compile.log" >&2
+						fail "no C for $c_stem.oak"; }
 }
 
-objs=
-prefixes=
-bases=
+# DIR's files have this base: $(dir_base DIR).
+dir_base() { basename "$(cat "$1/stem")"; }
+
+n=0
 before=
-for src in $sources; do
+while IFS= read -r src; do
   test -f "$src" || fail "no such file: $src"
   case $src in *.oak) ;; *) fail "$src: sources are .oak files";; esac
-  base=$(basename "$src" .oak)
-  stem=${src%.oak}
+  n=$((n + 1))
+  mkdir "$work/$n"
+  printf '%s' "${src%.oak}" > "$work/$n/stem"
+  printf '%s' "$(basename "$src" .oak)-$n" > "$work/$n/name"
   echo "oakc: compiling $src"
-  compile_one "$stem" "$base" "" "$before"
-  bases="$bases $base:$stem"
-  before="$before $src"
-done
+  compile_one "$work/$n" "" "$before" "$@"
+  before="$before (load \"$(oakstr "$src")\" $locale)"
+done <<EOF
+$srcs
+EOF
+
+# The order the files are baked in: the early prelude, the sources,
+# the prelude (directory numbers, a line each).
+order=$(i=1; while test $i -le $n; do echo $i; i=$((i + 1)); done)
+
+# A prelude: write it from the needs files NEEDS of every source (the
+# first $ns directories) into a directory of its own, numbered $n, as
+# FILE.oak, which bake-prelude reads beside its object, and compile it.
+ns=$n
+prelude() {
+  p_file=$1 p_needs=$2 p_what=$3; shift 3
+  p_dir=$work/$((n + 1))
+  mkdir "$p_dir"
+  : > "$p_dir/$p_file.oak"
+  i=1
+  while test $i -le $ns; do
+    f="$work/$i/$(dir_base "$work/$i").$p_needs"
+    test -f "$f" && cat "$f" >> "$p_dir/$p_file.oak"
+    i=$((i + 1))
+  done
+  grep -qi '^(define' "$p_dir/$p_file.oak" || { rm -rf "$p_dir"; return 1; }
+  n=$((n + 1))
+  echo "oakc: compiling the $p_what"
+  printf '%s' "$p_dir/$p_file" > "$p_dir/stem"
+  printf '%s' "$p_file" > "$p_dir/name"
+  compile_one "$p_dir" "" "" "$@"
+}
 
 # 1b. Whole-program: with every summary in hand, compile everything
 #     again; calls now resolve statically, each file keeping its first
@@ -160,47 +222,30 @@ done
 #     after the program so it pins what the program defined.
 if test $wp = yes; then
   sumlist=
-  for b in $bases; do
-    sumlist="$sumlist \"$work/${b%%:*}\""
+  for i in $order; do
+    sumlist="$sumlist \"$(oakstr "$work/$i/$(dir_base "$work/$i")")\""
   done
   before=
-  for b in $bases; do
-    base=${b%%:*}; stem=${b#*:}
-    prefix=$(sed -n 's/^;oaklisp-summary prefix=//p' "$work/$base.ois")
+  for i in $order; do
+    d=$work/$i base=$(dir_base "$d") stem=$(cat "$d/stem")
+    prefix=$(sed -n 's/^;oaklisp-summary prefix=//p' "$d/$base.ois")
     test -n "$prefix" || fail "no prefix in $base.ois"
-    echo "oakc: compiling $base.oak (whole program)"
-    compile_one "$stem" "$base" "(#*native-whole-program? #t) (#*native-force-prefix \"$prefix\") (#*native-summaries (native-read-summaries (list $sumlist)))" "$before"
-    before="$before $stem.oak"
+    echo "oakc: compiling $stem.oak (whole program)"
+    compile_one "$d" "(#*native-whole-program? #t) (#*native-force-prefix \"$prefix\") (#*native-summaries (native-read-summaries (list $sumlist)))" "$before" "$@"
+    before="$before (load \"$(oakstr "$stem.oak")\" $locale)"
   done
-  cat "$work"/*.needs > "$work/prelude.oak" 2>/dev/null
-  if grep -qi '^(define' "$work/prelude.oak"; then
-    echo "oakc: compiling the link-time prelude"
-    compile_one "$work/prelude" "prelude" "" ""
-    bases="$bases prelude:$work/prelude"
-    sources="$sources $work/prelude.oak"
+  if prelude prelude needs "link-time prelude" "$@"; then
+    order="$order
+$n"
   fi
   # The early prelude binds the cells that depend only on world
   # bindings the program leaves alone, before the program, so its own
   # top-level code takes the guards too.
-  cat "$work"/*.early-needs > "$work/early-prelude.oak" 2>/dev/null
-  if grep -qi '^(define' "$work/early-prelude.oak"; then
-    echo "oakc: compiling the early link-time prelude"
-    compile_one "$work/early-prelude" "early-prelude" "" ""
-    bases="$bases early-prelude:$work/early-prelude"
-    sources="$work/early-prelude.oak $sources"
+  if prelude early-prelude early-needs "early link-time prelude" "$@"; then
+    order="$n
+$order"
   fi
 fi
-
-for b in $bases; do
-  base=${b%%:*}
-  prefix=$(sed -n 's/^#define ON_PREFIX[ 	]*//p' "$work/$base.c")
-  test -n "$prefix" || fail "no ON_PREFIX in $base.c"
-  echo "oakc: cc $base.c"
-  $CC $CFLAGS $INCLUDES -DON_STATIC -c -o "$work/$base.o" "$work/$base.c" \
-    || fail "compiling $base.c failed"
-  objs="$objs $work/$base.o"
-  prefixes="$prefixes $prefix"
-done
 
 # Straight C cannot run bytecode, which EVAL and COMPILE produce at run
 # time.  The .oa's symbol list names every symbol the file references,
@@ -208,27 +253,30 @@ done
 # for -- conservative: the symbol may be data, and the call may never
 # run.
 if test $engine = native; then
-  for src in $sources; do
-    base=$(basename "$src" .oak)
-    hits=$(head -c 4096 "$work/$base.oa" | tr ' ()' '\n\n\n' \
+  for i in $order; do
+    d=$work/$i
+    case $(cat "$d/name") in prelude|early-prelude) continue;; esac
+    hits=$(head -c 4096 "$d/$(dir_base "$d").oa" | tr ' ()' '\n\n\n' \
 	     | grep -ixE 'eval|compile|compile-file' | sort -u | tr '\n' ' ')
     test -z "$hits" \
-      || echo "oakc: warning: $src names $hits-- run-time eval of" \
-	      "non-trivial forms needs --interpreter" >&2
+      || echo "oakc: warning: $(cat "$d/stem").oak names $hits-- run-time" \
+	      "eval of non-trivial forms needs --interpreter" >&2
   done
 fi
 
 # 2. Bake: link the program into the world without running it, and
-#    dump the image the executable will carry.
+#    dump the image the executable will carry.  The modules' options
+#    are already in the positional parameters; the rest of the command
+#    line goes after them.
 echo "oakc: baking the world"
-cmd="'$OAKLISP' --batch $RUNTIME_MODS --world '$WORLD' --dump '$work/baked.bin' -- --locale system-locale"
-for src in $sources; do
-  base=$(basename "$src" .oak)
-  case $src in
-    "$work/prelude.oak"|"$work/early-prelude.oak") bake=bake-prelude;;
+set -- "$@" -- --locale system-locale
+for i in $order; do
+  d=$work/$i
+  case $(cat "$d/name") in
+    prelude|early-prelude) bake=bake-prelude;;
     *) bake=bake-file;;
   esac
-  cmd="$cmd --eval '($bake $locale \"$work/$base\")'"
+  set -- "$@" --eval "($bake $locale \"$(oakstr "$d/$(dir_base "$d")")\")"
 done
 if test $strip = yes; then
   # The executable's command line still looks up RUN-BAKED-PROGRAM and
@@ -236,17 +284,30 @@ if test $strip = yes; then
   keepsyms="run-baked-program $(printf '%s\n' "$evals" \
     | tr -c 'A-Za-z0-9%*/+<>=!?^._~-' '\n' \
     | grep -E '^[A-Za-z%*/+<>=!?^._~-]' | sort -u | tr '\n' ' ')"
-  cmd="$cmd --eval '(strip-locales (quote ($keepsyms)))'"
+  set -- "$@" --eval "(strip-locales (quote ($keepsyms)))"
 fi
 # The world is dumped in system-locale, where the executable's command
 # line finds RUN-BAKED-PROGRAM whatever the program's locale; that makes
 # the program's locale, which bake-file recorded, current before it
 # runs the program, so the program and the --eval forms run in it.
-cmd="$cmd --exit"
-eval "$cmd" > "$work/bake.log" 2>&1 || { cat "$work/bake.log" >&2
-					 fail "baking failed"; }
+"$OAKLISP" --batch --world "$WORLD" --dump "$work/baked.bin" "$@" --exit \
+  </dev/null > "$work/bake.log" 2>&1 || { cat "$work/bake.log" >&2
+					  fail "baking failed"; }
 test -f "$work/baked.bin" || { cat "$work/bake.log" >&2
 			       fail "no baked world"; }
+
+# The objects, in the positional parameters from here on.
+set --
+prefixes=
+for i in $order; do
+  d=$work/$i base=$(dir_base "$d")
+  prefix=$(sed -n 's/^#define ON_PREFIX[ 	]*//p' "$d/$base.c")
+  test -n "$prefix" || fail "no ON_PREFIX in $base.c"
+  echo "oakc: cc $base.c"
+  cc_c -c -o "$d/$base.o" "$d/$base.c" || fail "compiling $base.c failed"
+  set -- "$@" "$d/$base.o"
+  prefixes="$prefixes $prefix"
+done
 
 # 2b. With --strip, leave out every runtime module the stripped image
 #     no longer names: its stubs were collected, so nothing can reach
@@ -255,12 +316,14 @@ test -f "$work/baked.bin" || { cat "$work/bake.log" >&2
 #     string packing word-size/8 - 1 characters per word, shifted left
 #     2 (the fixnum tag), so unshifting every byte against its
 #     neighbor makes the surviving names read out whole.  A stray
-#     match can only keep a module too many.
+#     match can only keep a module too many.  The words start after
+#     the header line, whatever its length.
 runtime_refs='OAK_RUNTIME_MODULE_REFS'
 if test $strip = yes; then
-  ws=$(head -c 120 "$work/baked.bin" | sed -n 's/.*word-size=\([0-9]*\).*/\1/p')
+  ws=$(head -n 1 "$work/baked.bin" | sed -n 's/.*word-size=\([0-9]*\).*/\1/p')
   test -n "$ws" || fail "no word size in the baked image header"
-  od -An -v -tu1 "$work/baked.bin" | awk -v w=$((ws / 8)) '
+  hdr=$(head -n 1 "$work/baked.bin" | wc -c)
+  tail -c +$((hdr + 1)) "$work/baked.bin" | od -An -v -tu1 | awk -v w=$((ws / 8)) '
     { for (n = 1; n <= NF; n++) { b[k++] = $n;
 	if (k == w) { for (j = 0; j < w - 1; j++) {
 	    c = int(b[j] / 4) + (b[j + 1] % 4) * 64;
@@ -303,8 +366,7 @@ main=$work/oakc-main.c
   echo '  0};'
   echo 'static const char *const oakc_args[] = {'
   echo '  "--batch", "--", "--eval", "(run-baked-program)",'
-  printf '%s\n' "$evals" | sed '/^$/d' \
-    | sed 's/\\/\\\\/g; s/"/\\"/g; s/^/  "--eval", "/; s/$/",/'
+  test -n "$evals_c" && printf '%s\n' "$evals_c" | sed '/^$/d'
   echo '  "--exit"};'
   cat <<'EOF'
 int
@@ -327,14 +389,13 @@ EOF
 } > "$main"
 
 echo "oakc: cc main"
-$CC $CFLAGS $INCLUDES -I"$runtime" -DON_STATIC -c -o "$work/oakc-main.o" "$main" \
+cc_c -I"$runtime" -c -o "$work/oakc-main.o" "$main" \
   || fail "compiling the generated main.c failed"
 
 # 4. Link: the program, the native runtime, the C runtime; no loop.o.
-test -n "$out" || { first=$(set -- $sources; echo "$1")
-		    out=$(basename "$first" .oak); }
+test -n "$out" || out=$(basename "$(printf '%s\n' "$srcs" | sed -n 1p)" .oak)
 echo "oakc: linking $out"
-$CC $CFLAGS -o "$out" "$work/oakc-main.o" $objs \
+$CC $CFLAGS -o "$out" "$work/oakc-main.o" "$@" \
     "$runtime/liboaknat.a" "$EMUDIR/liboakrt.a" $LIBS \
   || fail "linking $out failed"
 exit 0

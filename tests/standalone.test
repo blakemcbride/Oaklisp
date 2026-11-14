@@ -200,6 +200,33 @@ out=$(OAKWORLD=/nonexistent ./nc7-x) || fail "nc7-x exited nonzero"
 test "$out" = 16 || fail "nc7-x printed '$out', wanted 16"
 echo "ok nc7-x (whole program, an earlier source's print radix)"
 
+# Sources of one name in two directories, paths with a blank and a
+# quote in them, and an --eval of two lines (IO-9: names were pasted
+# into an eval string and split at blanks, an --eval at newlines;
+# NC-9: both m.oak were built as $work/m).
+mkdir -p "io9 a" "io9 b'q"
+echo '(define (io9-a) (quote a))' > "io9 a/m.oak"
+echo '(define (io9-b) (quote b))' > "io9 b'q/m.oak"
+"$OAKC" "io9 a/m.oak" "io9 b'q/m.oak" --eval '(print
+  (list (io9-a) (io9-b)) standard-output)' -o io9-x >oakc.log 2>&1 \
+  || { cat oakc.log; fail "oakc failed for io9-x"; }
+out=$(OAKWORLD=/nonexistent ./io9-x) || fail "io9-x exited nonzero"
+test "$out" = "(A B)" || fail "io9-x printed '$out', wanted (A B)"
+echo "ok io9-x (sources of one name, blanks and quotes, a two-line --eval)"
+
+# Whole program: globals whose names differ only in - and _ get cells
+# of their own in the link-time prelude (NC-9: one C name for both).
+cat > nc9-a.oak <<'EOF'
+(define (nc9-f) 1)
+(define (nc9_f) 2)
+EOF
+echo '(print (list (nc9-f) (nc9_f)) standard-output)' > nc9-b.oak
+"$OAKC" -w nc9-a.oak nc9-b.oak -o nc9-x >oakc.log 2>&1 \
+  || { cat oakc.log; fail "oakc -w failed for nc9-x"; }
+out=$(OAKWORLD=/nonexistent ./nc9-x) || fail "nc9-x exited nonzero"
+test "$out" = "(1 2)" || fail "nc9-x printed '$out', wanted (1 2)"
+echo "ok nc9-x (whole program, names alike in C)"
+
 # A quoted list a function inlined from another file returns is the
 # one object (NC-6: the summary's printed copy).
 printf "(define (nc6-k) '(a b))\n(define nc6-orig (nc6-k))\n" > nc6-a.oak

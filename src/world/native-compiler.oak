@@ -174,6 +174,14 @@
 
 (set! #*native-force-prefix #f)
 
+;;; The name a file's C names and prelude cells are made from: its own,
+;;; or what oakc gives it, which tells apart files of one name in two
+;;; directories.
+(set! #*native-file-name #f)
+
+(define (native-file-name base)
+  (or #*native-file-name (file-name-nondirectory base)))
+
 ;;; The C-locals lowering (the plan's IR back end, opt-in): within a
 ;;; run of trap-free, allocation-free instructions whose types the
 ;;; abstract stack proves, the top of the value stack is lowered into
@@ -2006,15 +2014,31 @@
 (define (native-c-label l)
   (native-c-identifier (#^string l)))
 
+;;; Letters and digits stand for themselves, _ is __, and any other
+;;; character _ and its two hex digits, so that two names make the same
+;;; identifier only if they are the same (a-b is a_2db, a_b is a__b).
+
 (define (native-c-identifier s)
-  (#^string (map (lambda (c)
-		   (let ((n (#^number c)))
-		     (if (or (and (<= (#^number #\a) n) (<= n (#^number #\z)))
-			     (and (<= (#^number #\A) n) (<= n (#^number #\Z)))
-			     (and (<= (#^number #\0) n) (<= n (#^number #\9))))
-			 c
-			 #\_)))
-		 (#^list-type s))))
+  (#^string
+   (iterate aux ((l (reverse (#^list-type s))) (acc '()))
+     (if (null? l)
+	 acc
+	 (let* ((c (car l))
+		(n (#^number c)))
+	   (aux (cdr l)
+		(cond ((or (and (<= (#^number #\a) n) (<= n (#^number #\z)))
+			   (and (<= (#^number #\A) n) (<= n (#^number #\Z)))
+			   (and (<= (#^number #\0) n) (<= n (#^number #\9))))
+		       (cons c acc))
+		      ((eq? c #\_) (list* #\_ #\_ acc))
+		      (else
+		       (list* #\_
+			      (native-hex-digit (quotient (bit-and n 255) 16))
+			      (native-hex-digit (remainder (bit-and n 255) 16))
+			      acc)))))))))
+
+(define (native-hex-digit d)
+  (nth "0123456789abcdef" d))
 
 ;;; Walk the top-level block of a file, translating it and every block
 ;;; in it that can be.  The C functions go to OUT.  Return the new top-level
@@ -2320,7 +2344,7 @@
 	 (text (make string-output-stream))
 	 (tag (block
 		(set! native-file-tag
-		      (native-c-identifier (file-name-nondirectory base)))
+		      (native-c-identifier (native-file-name base)))
 		(set! native-prelude-needs '())
 		(set! native-prelude-count 0)
 		native-file-tag))
@@ -2332,7 +2356,7 @@
 	 ;; prefix, so the names the other files' summaries hold stay
 	 ;; the names the executable links.
 	 (prefix (or #*native-force-prefix
-		     (native-name-prefix (file-name-nondirectory base) text)))
+		     (native-name-prefix (native-file-name base) text)))
 	 (native?
 	  (and (not (null? name-instrs))
 	       (block
