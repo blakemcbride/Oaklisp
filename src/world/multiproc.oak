@@ -276,6 +276,21 @@
 (define mutex-report-spins 1000000)	; wait steps before a report,
 (define mutex-report-ms 5000)		; or milliseconds parked
 
+;;; The report is rendered to a string first and written and flushed
+;;; on its own, not by FORMAT to the stream, which takes *OUTPUT-MUTEX*:
+;;; the mutex waited for may be that one.  The waits for the scheduler's
+;;; lock and the stream primitives' are not reported, as writing takes
+;;; the one or may switch processes inside the other.
+
+(define (report-mutex-wait self me owner name)
+  (unless (or (is-a? self %thread-mutex)
+	      (eq? self *stream-primitive-mutex*))
+    (let ((s (format #f ";; ~S waiting for mutex ~S, held by ~S~%"
+		     me (or name self) owner)))
+      (freshline standard-error)
+      (write-string s standard-error)
+      (flush standard-error))))
+
 (add-method (acquire-mutex (mutex access-cons owner depth name) self)
   (let ((me (%mutex-self self)))
     (if (eq? owner me)
@@ -290,9 +305,7 @@
 				     (or (>= n mutex-report-spins)
 					 (>= parked mutex-report-ms)))))
 		   (when report?
-		     (format standard-error
-			     "~&;; ~S waiting for mutex ~S, held by ~S~%"
-			     me (or name self) owner))
+		     (report-mutex-wait self me owner name))
 		   (wait (+ n 1)
 			 (+ parked (%mutex-wait self))
 			 (or reported report?)))))))))
