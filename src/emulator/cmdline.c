@@ -186,7 +186,9 @@ program_arg_char(ssize_t arg_index, ssize_t char_index)
   a = program_argv[arg_index];
   if (char_index < 0 || (size_t)char_index > strlen(a))
     return -1;
-  return a[char_index];
+  /* A byte, 0-255: a signed char made 0xFF the -1 above, "no such
+     argument", and 0x80-0xFE characters with negative codes (IN-6). */
+  return (unsigned char)a[char_index];
 }
 
 

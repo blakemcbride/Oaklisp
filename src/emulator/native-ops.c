@@ -568,7 +568,7 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
 	else if (i < 0 || (size_t)i >= oak_embedded_program_size)
 	  sp[0] = e_nil;
 	else
-	  sp[0] = CHAR_TO_REF(oak_embedded_program[i]);
+	  sp[0] = CHAR_TO_REF((unsigned char)oak_embedded_program[i]);
       }
       break;
 

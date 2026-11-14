@@ -13,3 +13,8 @@ printf '%s' "$out" | grep -q '"bc[0-9]*-e[bl][0-9]*" "Oaklisp' || fail "architec
 out=$("$OAKLISP" --batch --world "$OAKWORLD" -- --eval '(print (eq? #*current-locale user-locale) standard-output)' --exit 2>&1)
 echo "$out"
 printf '%s' "$out" | grep -q '#T$' || fail "the world does not start in user-locale"
+# Arguments are bytes, 0-255: a 0xFF read as -1, "no such argument"
+# (IN-6).
+out=$(oak -- --eval "$(printf '(print (length "a\377b") standard-output)')" --exit 2>&1) || true
+echo "$out"
+printf '%s' "$out" | grep -q '3$' || fail "an argument with a 0xFF byte was misread"

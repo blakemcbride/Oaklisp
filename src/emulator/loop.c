@@ -2226,7 +2226,8 @@ loop(ref_t initial_tos)
 		    else if (i < 0 || (size_t)i >= oak_embedded_program_size)
 		      PEEKVAL() = e_nil;
 		    else
-		      PEEKVAL() = CHAR_TO_REF(oak_embedded_program[i]);
+		      PEEKVAL() = CHAR_TO_REF((unsigned char)
+					      oak_embedded_program[i]);
 		  }
 		  GOTO_TOP;
 
