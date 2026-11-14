@@ -76,3 +76,13 @@ if test -f native.so; then
   esac
 fi
 
+# Compile-time errors (BC-9: an UNQUOTE of two forms; BC-11: a
+# parameter or a label twice).
+refused() {
+  out=$(oak -- --eval "(print (catch-errors (general-error (lambda (e) (quote refused))) (eval (quote $1) system-locale)) standard-output)" --exit 2>&1)
+  case $out in
+    *REFUSED*) echo "PASS $2 refused: $1";;
+    *) echo "$out" | tail -3; fail "$2 accepted: $1";;
+  esac
+}
+refused '(quasiquote (1 (unquote 2 3)))' BC-9

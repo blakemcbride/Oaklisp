@@ -291,3 +291,10 @@
 	       fn))
        '(5 ((item)) 3))
 
+;;; BC-9: quasiquote nests, and a local LIST is not the one it calls.
+(check "BC-9 quasiquote"
+       (list (let ((list (lambda a 'mine))) `(1 . ,(list 2)))
+	     `(a `(b ,(c ,(+ 1 2))))
+	     (let ((x '(2 3))) `(1 ,@x)))
+       '((1 . mine) (a (quasiquote (b (unquote (c 3))))) (1 2 3)))
+

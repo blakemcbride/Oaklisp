@@ -62,60 +62,94 @@
 ;;; less list consing, e.g. none in the case of `(X Y Z).  KMP claims
 ;;; it's not worth it, and I tend to believe him.  -JAR
 
-(DEFINE (EXPAND-BACKQUOTE X)
-  (COND ((NULL? X) ''())
+;;; Nested quasiquotes nest as in R5RS: DEPTH counts the quasiquotes
+;;; around X not yet cancelled by an unquote, and only the unquotes at
+;;; depth zero are evaluated.
+
+(define (expand-backquote x)
+  (expand-backquote-at x 0))
+
+(define (expand-backquote-at x depth)
+  (cond ((null? x) ''())
 	((vector? x)
 	 (let ((l (#^list-type x)))
-	   (cond ((any? comma-atsignation? l)
-		  (list '#^simple-vector (expand-backquote l)))
+	   (cond ((and (zero? depth) (any? comma-atsignation? l))
+		  (list '#^simple-vector (expand-backquote-at l depth)))
 		 (else
-		  (let ((l1 (map expand-backquote l)))
+		  (let ((l1 (map (lambda (e) (expand-backquote-at e depth)) l)))
 		    (if (every? quotation? l1)
 			(list 'quote x)
 			(cons 'vector l1)))))))
-	((ATOM? X) (LIST 'QUOTE X))
-	((eq? (CAR X) *BACKQUOTE*)
-	 (EXPAND-BACKQUOTE (EXPAND-BACKQUOTE (CADR X))))
-	((eq? (CAR X) *COMMA*) (CADR X)) ;  ,mumble
-	((AND (PAIR? (CAR X)) (eq? (CAAR X) *COMMA-ATSIGN*))
+	((atom? x) (list 'quote x))
+	((eq? (car x) *backquote*)
+	 (backquote-check x)
+	 (backquote-keyword x (+ depth 1)))
+	((eq? (car x) *comma*)
+	 (backquote-check x)
+	 (if (zero? depth)
+	     (cadr x)			;  ,mumble
+	     (backquote-keyword x (- depth 1))))
+	((eq? (car x) *comma-atsign*)
+	 (if (zero? depth)
+	     ;; (a . ,@b): not a splice, left as it reads.
+	     (backquote-cons x 0)
+	     (begin (backquote-check x)
+		    (backquote-keyword x (- depth 1)))))
+	((and (zero? depth) (pair? (car x)) (eq? (caar x) *comma-atsign*))
 	 ;; (,@mumble ...)
-	 (LET ((SPLICE-IN (CADAR X))
-	       (TAIL (EXPAND-BACKQUOTE (CDR X))))
-	   (COND ((AND (QUOTATION? TAIL)
-		       (null? (CADR TAIL)))
+	 (backquote-check (car x))
+	 (let ((splice-in (cadar x))
+	       (tail (expand-backquote-at (cdr x) 0)))
+	   (cond ((and (quotation? tail)
+		       (null? (cadr tail)))
 		  ;; Use FOO rather than (APPEND FOO '())
-		  SPLICE-IN)
-		 ;; ;;Removed this clause for Oaklisp, since APPEND takes 2 args only.
-		 ;;((AND (PAIR? TAIL) (EQ? (CAR TAIL) 'APPEND))
-		 ;; ;; (APPEND FOO (APPEND BAR BAZ)) => (APPEND FOO BAR BAZ)
-		 ;; (list* 'APPEND SPLICE-IN (CDR TAIL)))
-		 (else (LIST 'APPEND SPLICE-IN TAIL)))))
-	(else
-	 (let ((car-x (car x))
-	       (cdr-x (cdr x)))
-	   (LET ((A (EXPAND-BACKQUOTE car-x))
-		 (D (EXPAND-BACKQUOTE cdr-x)))
-	     (COND ((QUOTATION? D)
-		    (let ((cadr-d (cadr d)))
-		      (COND ((QUOTATION? A)
-			     ;; (CONS 'FOO 'BAR) => '(FOO . BAR)
-			     (let ((cadr-a (cadr a)))
-			       (LIST 'QUOTE
-				     ;; Share structure if possible.
-				     (if (and (eq? car-x cadr-a)
-					      (eq? cdr-x cadr-d))
-					 x
-					 (CONS cadr-a cadr-d)))))
-			    ((null? cadr-d)
-			     ;; (CONS FOO '()) => (LIST FOO)
-			     (LIST 'LIST A))
-			    (else
-			     ;; (CONS FOO 'BAR) => (list* FOO 'BAR)
-			     (LIST 'list* A D)))))
-		   ((AND (PAIR? D) (MEMQ (CAR D) '(LIST list*)))
-		    ;; (CONS FOO (LIST . BAR)) => (LIST FOO . BAR)
-		    (list* (CAR D) A (CDR D)))
-		   (else (LIST 'list* A D))))))))
+		  splice-in)
+		 (else (list 'append splice-in tail)))))
+	(else (backquote-cons x depth))))
+
+;;; (KEYWORD form): the keyword quoted, the rest at DEPTH.
+(define (backquote-keyword x depth)
+  (backquote-combine x (list 'quote (car x)) (cdr x)
+		     (expand-backquote-at (cdr x) depth) #f))
+
+(define (backquote-cons x depth)
+  (let ((cdr-x (cdr x)))
+    (backquote-combine x (expand-backquote-at (car x) depth) cdr-x
+		       (expand-backquote-at cdr-x depth)
+		       ;; D is the program's own form, not one built here,
+		       ;; when the tail is unquoted: (a . ,b), (a ,@b).
+		       (and (zero? depth)
+			    (pair? cdr-x)
+			    (or (eq? (car cdr-x) *comma*)
+				(and (comma-atsignation? (car cdr-x))
+				     (null? (cdr cdr-x))))))))
+
+(define (backquote-combine x a cdr-x d d-is-theirs?)
+  (cond ((quotation? d)
+	 (let ((cadr-d (cadr d)))
+	   (cond ((quotation? a)
+		  ;; (CONS 'FOO 'BAR) => '(FOO . BAR)
+		  (let ((cadr-a (cadr a)))
+		    (list 'quote
+			  ;; Share structure if possible.
+			  (if (and (eq? (car x) cadr-a)
+				   (eq? cdr-x cadr-d))
+			      x
+			      (cons cadr-a cadr-d)))))
+		 ((null? cadr-d)
+		  ;; (CONS FOO '()) => (LIST FOO)
+		  (list 'list a))
+		 (else
+		  ;; (CONS FOO 'BAR) => (list* FOO 'BAR)
+		  (list 'list* a d)))))
+	((and (not d-is-theirs?) (pair? d) (memq (car d) '(list list*)))
+	 ;; (CONS FOO (LIST . BAR)) => (LIST FOO . BAR)
+	 (list* (car d) a (cdr d)))
+	(else (list 'list* a d))))
+
+(define (backquote-check x)
+  (unless (and (pair? (cdr x)) (null? (cddr x)))
+    (error "Malformed ~S in a quasiquote." x)))
 
 (define quasiquote-expander
   (lambda (form)
