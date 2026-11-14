@@ -1825,8 +1825,9 @@
 	       (trap-resume op 2))
 	      ((store-slot)
 	       (emit "ON_NEED(1); x = sp[0];")
-	       (emit (format #f "if (TAG_IS(x, PTR_TAG)) { sp -= 1; ON_STORE(&REF_SLOT(x, ~D), sp[0]); } else ON_ATRAP_TAIL(26, ~D, 2);"
-			     (cadr instr) (cadr instr))))
+	       (emit (format #f "if (TAG_IS(x, PTR_TAG)) { sp -= 1; ON_STORE(&REF_SLOT(x, ~D), sp[0]); }"
+			     (cadr instr)))
+	       (atrap-resume 26 (cadr instr) 2))
 	      ((load-slot)
 	       (emit "x = sp[0];")
 	       (emit (format #f "if (TAG_IS(x, PTR_TAG)) sp[0] = REF_SLOT(x, ~D);"

@@ -1609,6 +1609,8 @@ loop(ref_t initial_tos)
 	      GOTO_TOP;
 
 	    case 19:		/* STORE-REG reg */
+	      /* X stays on the stack, so a bad tag traps with TRAP0: TRAP1
+		 would push it a second time. */
 	      x = PEEKVAL();
 	      switch (arg_field)
 		{
@@ -1630,30 +1632,30 @@ loop(ref_t initial_tos)
 		  e_cons_type = x;
 		  GOTO_TOP;
 		case 5:
-		  CHECKTAG1(x, PTR_TAG, 1);
+		  CHECKTAG0(x, PTR_TAG, 1);
 		  e_subtype_table = REF_TO_PTR(x) + 2;
 		  GOTO_TOP;
 		case 6:
-		  CHECKTAG1(x, LOC_TAG, 1);
+		  CHECKTAG0(x, LOC_TAG, 1);
 		  e_bp = LOC_TO_PTR(x);
 		  GOTO_TOP;
 		case 7:
-		  CHECKTAG1(x, PTR_TAG, 1);
+		  CHECKTAG0(x, PTR_TAG, 1);
 		  e_env = REF_TO_PTR(x);
 		  GOTO_TOP;
 		case 8:
-		  CHECKTAG1(x, INT_TAG, 1);
+		  CHECKTAG0(x, INT_TAG, 1);
 		  e_nargs = REF_TO_INT(x);
 		  GOTO_TOP;
 		case 9:
 		  e_env_type = x;
 		  GOTO_TOP;
 		case 10:
-		  CHECKTAG1(x, PTR_TAG, 1);
+		  CHECKTAG0(x, PTR_TAG, 1);
 		  e_argless_tag_trap_table = REF_TO_PTR(x) + 2;
 		  GOTO_TOP;
 		case 11:
-		  CHECKTAG1(x, PTR_TAG, 1);
+		  CHECKTAG0(x, PTR_TAG, 1);
 		  e_arged_tag_trap_table = REF_TO_PTR(x) + 2;
 		  GOTO_TOP;
 		case 12:
@@ -1663,13 +1665,13 @@ loop(ref_t initial_tos)
 		  e_boot_code = x;
 		  GOTO_TOP;
 		case 14:
-		  CHECKTAG1(x, LOC_TAG, 1);
+		  CHECKTAG0(x, LOC_TAG, 1);
 		  THREADY(oak_mutex_lock(&alloc_lock));
 		  free_point = LOC_TO_PTR(x);
 		  THREADY(oak_mutex_unlock(&alloc_lock));
 		  GOTO_TOP;
 		case 15:
-		  CHECKTAG1(x, LOC_TAG, 1);
+		  CHECKTAG0(x, LOC_TAG, 1);
 		  THREADY(oak_mutex_lock(&alloc_lock));
 		  new_space.end = LOC_TO_PTR(x);
 		  THREADY(oak_mutex_unlock(&alloc_lock));
@@ -1682,7 +1684,7 @@ loop(ref_t initial_tos)
 		  e_uninitialized = x;
 		  GOTO_TOP;
 		case 18:
-		  CHECKTAG1(x, INT_TAG, 1);
+		  CHECKTAG0(x, INT_TAG, 1);
 		  e_next_newspace_size = REF_TO_INT(x);
 #ifdef MAX_NEW_SPACE_SIZE
 		  if (e_next_newspace_size > MAX_NEW_SPACE_SIZE)
@@ -2583,10 +2585,12 @@ loop(ref_t initial_tos)
 #endif
 
   /* Trick: to preserve tail recursiveness, push context only if next
-     instruction isn't a RETURN and current instruction wasn't a FUNCALL.
-     or a CHECK-NARGS[-GTE]. */
+     instruction isn't a RETURN and current instruction wasn't a FUNCALL
+     (21, 22) or a CHECK-NARGS[-GTE] (24, 25).  LOAD-REG (20) and
+     STORE-SLOT (26) get one like any other instruction: without it a
+     STORE-SLOT trap's handler returned past the rest of the method. */
 
-  if ((op_field < 20 || op_field > 26 || op_field == 23)
+  if ((op_field < 21 || op_field > 25 || op_field == 23)
       && local_e_pc[0] != (24 << 8))
     PUSH_CONTEXT(0);
 

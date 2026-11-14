@@ -667,7 +667,7 @@ oak_native_direct_return(unsigned *k)
        ON_FUNCALL; } while (0)
 
 /* The same without a context frame: what the emulator does for the
-   ops FUNCALL through STORE-SLOT (20..26 except 23), whose trap
+   ops FUNCALL through CHECK-NARGS-GTE (21..25 except 23), whose trap
    operation returns for them. */
 #define ON_ATRAP_TAIL(op, af, nargs)					\
   do { unsigned _on_na = (nargs);					\
