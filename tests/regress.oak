@@ -316,6 +316,56 @@
 	     (rg-caught (lambda () (rg-read "#tru"))))
        '((#t #f #t #f) caught))
 
+;;; LIB-8: a radix outside 2..36 is an error.
+(check "LIB-8 radix range"
+       (list (rg-caught (lambda () (format #f "~1R" 5)))
+	     (format #f "~16R" 255))
+       '(caught "FF"))
+
+;;; LIB-9: negative counts are errors, not endless loops.
+(check "LIB-9 negative counts"
+       (map rg-caught
+	    (list (lambda () (iota -1))
+		  (lambda () (iota0 -1))
+		  (lambda () (make list-type -1 'x))
+		  (lambda () (fact -1))))
+       '(caught caught caught caught))
+
+;;; LIB-10: a promise is forced by QUOTIENT and by a bignum's <.
+(check "LIB-10 promises forced"
+       (list (quotient 7 (delay 2)) (< (expt 10 30) (delay 1)))
+       '(3 #f))
+
+;;; LIB-11: (NOT) with no feature is an error.
+(check "LIB-11 #+(not) is an error"
+       (rg-caught (lambda () (rg-read "#+(not) 1 2")))
+       'caught)
+
+;;; LIB-12: the reader, FORMAT, printing and the list functions.
+(check "LIB-12 reader"
+       (list (rg-read "(lambda ( . args) 1)")
+	     (rg-caught (lambda () (rg-read "#c(a b)")))
+	     (rg-caught (lambda () (rg-read "#b102")))
+	     (string->number "#x#b101")
+	     (string->number "#e#x10"))
+       '((lambda args 1) caught caught #f 16))
+(check "LIB-12 format and printing"
+       (list (format #f "~P ~P ~P" 'x 1 2)
+	     (rg-caught
+	      (lambda () (format #f (#^string (list #\~ (%fixnum->character 200))))))
+	     (bind ((#*print-length 0)) (format #f "~S ~S" (vector) (vector 1)))
+	     (bind ((#*fraction-display-style 'float) (#*print-radix 16))
+	       (format #f "~A" 31/2)))
+       '("s  s" caught "#() #(...)" "F.8"))
+(check "LIB-12 lists"
+       (list (append 3)
+	     (mapcdr (lambda (a b) (list (car a) (car b))) '(1 2 3) '(4 5))
+	     (let ((acc '()))
+	       (for-each-cdr (lambda (a b) (set! acc (cons (list a b) acc)))
+			     '(1 2) '(3))
+	       acc))
+       '(3 ((1 4) (2 5)) (((1 2) (3)))))
+
 ;;; LIB-7: MAP and FOR-EACH of a list and a vector or string go by
 ;;; index, whichever comes first.
 (check "LIB-7 map and for-each of several sequences"

@@ -34,6 +34,12 @@
     r))
 
 
+(define (bad-print-radix base)
+  ;; Base 1 would never finish, and a base over 36 has no digits; the
+  ;; message is printed in base 10.
+  (bind ((#*print-radix 10))
+    (error "#*PRINT-RADIX is ~S, which is not a radix from 2 to 36." base)))
+
 (add-method (print (integer) self stream)
   (cond ((negative? self)
 	 (write-char stream #\-) (print (- self) stream) self)
@@ -41,6 +47,8 @@
 	 (write-char stream #\0) self)
 	(else
 	 (let ((base #*print-radix))
+	   (unless (and (fixnum? base) (<= 2 base) (<= base 36))
+	     (bad-print-radix base))
 	   ;; Successive division; push onto list
 	   (iterate aux ((digits '()) (rem self))
 	     (cond ((zero? rem)

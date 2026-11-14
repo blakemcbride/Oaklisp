@@ -309,6 +309,8 @@
     (let ((radix (format-parameter the-list 0)))
       (cond ((null? radix)
 	     (error "Roman numerals are not yet implemented."))
+	    ((not (and (fixnum? radix) (<= 2 radix) (<= radix 36)))
+	     (error "~S is not a radix from 2 to 36, in ~~R." radix))
 	    (else
 	     (format-pad stream the-list 1 #t
 			 (lambda (out)
