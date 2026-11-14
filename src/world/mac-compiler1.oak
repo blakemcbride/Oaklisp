@@ -168,6 +168,11 @@
 	      (= (length form) 3)
 	      (list? (second form)))
 	 (set! labellist (map first (second form)))
+	 (iterate next ((l labellist))
+	   (when (pair? l)
+	     (when (memq (car l) (cdr l))
+	       (error "~S is a label twice in ~S." (car l) form))
+	     (next (cdr l))))
 	 (set! gensymlist (map genlabel/1 labellist))
 	 (set! lambdalist (map (lambda (x)
 				 (let ((the-code (code->ast (second x))))
@@ -225,6 +230,12 @@
     ;; rest-name goes on front of arglist:
     (set! arglist (if rest-name (cons rest-name (make-proper args))
 		     args))
+    ;; A name bound twice would shadow its first binding.
+    (iterate next ((l arglist))
+      (when (pair? l)
+	(when (memq (car l) (cdr l))
+	  (error "~S is a parameter twice in ~S." (car l) form))
+	(next (cdr l))))
     (set! op (code->ast inop))		;see below
     (set! method-type (code->ast typ))
     (set! body (code->ast bod))

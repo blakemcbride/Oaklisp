@@ -257,8 +257,13 @@
 		    `((or ,@(map (lambda (th)
 				   ;; Some things can be compared with
 				   ;; EQ? while others require EQV?.
-				   `(,(if (or (fixnum? th)
-					      (not (number? th)))
+				   ;; A number is a fixnum on every target
+				   ;; only within 30 bits: this host's
+				   ;; range is not the target's.
+				   `(,(if (or (not (number? th))
+					      (and (fixnum? th)
+						   (< (- (expt 2 29)) th)
+						   (< th (expt 2 29))))
 					  'eq?
 					  'eqv?)
 				     ',th ,keyvar))

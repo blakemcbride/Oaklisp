@@ -103,7 +103,7 @@
 	(if (eq? the-char the-eof-token)
 	    (error "End of file encountered by DUMB-READ-NUMBER.")
 	    (let ((num-val (- (%character->fixnum the-char) (#^number #\0))))
-	      (cond ((and (>= num-val 0) (<= num-val 10))
+	      (cond ((and (>= num-val 0) (<= num-val 9))
 		     (next (+ (* worknum 10) num-val)))
 		    ((eq? the-char #\))
 		     (unread-char stream the-char)
@@ -111,7 +111,7 @@
 		    ((or (eq? the-char #\space)
 			 (eq? the-char #\tab)
 			 (eq? the-char #\newline)
-			 (nth standard-read-table the-char) 'whitespace)
+			 (eq? (nth standard-read-table the-char) 'whitespace))
 		     (* worknum sign))
 		    (else
 		     (error "~C encountered by dumb-read-number."

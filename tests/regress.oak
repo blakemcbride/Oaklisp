@@ -298,3 +298,9 @@
 	     (let ((x '(2 3))) `(1 ,@x)))
        '((1 . mine) (a (quasiquote (b (unquote (c 3))))) (1 2 3)))
 
+;;; BC-11: CASE of a bignum compares with EQV?.
+(check "BC-11 case of a bignum"
+       (let ((n (expt 2 70)))
+	 (case n ((1180591620717411303424) 'big) (else 'no)))
+       'big)
+

@@ -86,3 +86,5 @@ refused() {
   esac
 }
 refused '(quasiquote (1 (unquote 2 3)))' BC-9
+refused '(lambda (x x) x)' BC-11
+refused '(labels ((f (lambda () 1)) (f (lambda () 2))) (f))' BC-11

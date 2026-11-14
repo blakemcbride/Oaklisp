@@ -277,7 +277,8 @@ variable.  Use DEFINE-LOCAL-SYNTAX to macroexpand it here too.~%"
 	       (number? value)
 	       (symbol? value)
 	       (char? value)
-	       (and (or (string? value) (pair? value))
+	       ;; A quoted vector is written and read back like a list.
+	       (and (or (string? value) (pair? value) (vector? value))
 		    (eq? origin nichevo)))
 	   (list* (how-to-load value name)
 		  (primitive-continuation self cont)))
