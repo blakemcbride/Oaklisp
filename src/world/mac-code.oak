@@ -486,7 +486,11 @@ variable.  Use DEFINE-LOCAL-SYNTAX to macroexpand it here too.~%"
        (list (splice (map (lambda (x) (gen-code x 'next)) (reverse args)))
 	     (gen-code op 'next)
 	     (if (eq? rest-name nichevo)
-		 `((store-nargs ,nmyargs))
+		 ;; STORE-NARGS holds 255 at most; more go through the
+		 ;; register, as a rest count does (BC-6).
+		 (if (> nmyargs 255)
+		     `((load-imm ,nmyargs) (store-reg nargs) (pop 1))
+		     `((store-nargs ,nmyargs)))
 		 (splice
 		  (list
 		   (gen-code rest-name 'next)

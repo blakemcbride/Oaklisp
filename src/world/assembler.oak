@@ -111,8 +111,11 @@
 	 ;; Number of noops needed to align ADDR to a ref boundary.
 	 (padding (lambda (addr) (modulo (- ipr (modulo addr ipr)) ipr))))
 
-  ;; Throw the answer to OK when done.
+  ;; Throw the answer to OK when done.  The islands are made once: a
+  ;; branch lengthened for a reassembly is changed in place in the
+  ;; list, which the next attempt has to start from.
 
+  (let ((instrs (add-branch-islands (third l) ipr)))
   (native-catch ok
 
     (iterate infinite-loop ()
@@ -124,7 +127,8 @@
 
 	(throw ok
 
-	       (iterate aux ((input (third l)) (addr ipr) (output (zeros ipr '()))
+	       (iterate aux ((input instrs)
+			     (addr ipr) (output (zeros ipr '()))
 					       (label-alist '()) (patch-alist '())
 					       (resolution-alist `((,constant-key 0 ,(second l)))))
 		 (cond
@@ -214,6 +218,13 @@
 						     inline-addr
 						     (second this))
 					       resolution-alist)))))))
+			   ;; A POP of more than its field holds is
+			   ;; several (BC-6: peephole merges add up).
+			   ((and (eq? opcode 'pop) (> (second this) 255))
+			    (aux (list* '(pop 255) `(pop ,(- (second this) 255))
+					(cdr input))
+				 addr output label-alist patch-alist
+				 resolution-alist))
 			   ((eq? arg-field-descriptor 'unsigned)
 			    (aux (cdr input) (+ addr 1)
 				 (cons (construct-instruction
@@ -289,7 +300,164 @@
 			    (error
 			     "Internal error; bad arg field descriptor ~S.~%"
 			     arg-field-descriptor))))))))))))
-      (infinite-loop)))))
+      (infinite-loop))))))
+
+;;; Branch islands (BC-6).  A long label reaches 2^13 instructions, so
+;;; a branch farther than that -- the end of a non-tail COND of a
+;;; thousand calls -- goes by way of islands: every BRANCH-ISLAND-GAP
+;;; instructions or so the code gets a jump over a run of entries, one
+;;; per far label, each a LONG-BRANCH to the label when that is near
+;;; enough, else to its entry in the next island on the way.  A far
+;;; branch (or PUSH-CXT, or a call returning to a label) goes to its
+;;; nearest island on the way instead.  Positions are estimated from
+;;; above, each instruction at its largest; the common case, a block
+;;; with no far label, is left as it is.
+
+(define branch-island-reach 6000)	; a hop, estimated; the limit is 8191
+(define branch-island-gap 3000)
+
+;;; The most instruction slots INSTR can take.
+(define (branch-island-size instr ipr)
+  (if (eq? (car instr) 'label)
+      0
+      (let ((d (opcode-descriptor (car instr))))
+	(cond ((null? d) 1)
+	      ((number? (second d))
+	       (cond ((null? (cddr d)) 1)
+		     ((eq? (caddr d) 'long-label) 2)
+		     (else (* 2 ipr))))	; padding, then the ref
+	      ((eq? (second d) 'label) 3) ; lengthened, maybe expanded
+	      (else 1)))))
+
+;;; The label INSTR goes to or returns to, or #f.
+(define (branch-island-label instr)
+  (and (not (eq? (car instr) 'label))
+       (let ((d (opcode-descriptor (car instr))))
+	 (and (not (null? d))
+	      (or (eq? (second d) 'label)
+		  (and (pair? (cddr d)) (eq? (caddr d) 'long-label)))
+	      (second instr)))))
+
+;;; ((instr . position) ...) of INSTRS, and a table of the labels'
+;;; positions, in a pair.
+(define (branch-island-positions instrs ipr)
+  (let ((labels (make-eq-hash-table)))
+    (iterate walk ((l instrs) (pos 0) (acc '()))
+      (if (null? l)
+	  (cons (reverse acc) labels)
+	  (let ((i (car l)))
+	    (when (eq? (car i) 'label)
+	      (set! (table-entry labels (second i)) pos))
+	    (walk (cdr l) (+ pos (branch-island-size i ipr))
+		  (cons (cons i pos) acc)))))))
+
+;;; The labels some reference is farther than REACH from.
+(define (branch-island-far-labels placed labels reach)
+  (iterate walk ((l placed) (far '()))
+    (if (null? l)
+	(reverse far)
+	(let* ((lab (branch-island-label (car (car l))))
+	       (to (and lab (table-entry labels lab))))
+	  (walk (cdr l)
+		(if (and to
+			 (> (abs (- to (cdr (car l)))) reach)
+			 (not (memq lab far)))
+		    (cons lab far)
+		    far))))))
+
+(define (add-branch-islands instrs ipr)
+  (let* ((small? (iterate walk ((l instrs) (size 0))
+		   (cond ((> size branch-island-reach) #f)
+			 ((null? l) #t)
+			 (else (walk (cdr l)
+				     (+ size (branch-island-size (car l) ipr)))))))
+	 (p (and (not small?) (branch-island-positions instrs ipr)))
+	 (placed (and p (car p)))
+	 (labels (and p (cdr p)))
+	 (far (and p (branch-island-far-labels placed labels
+					       branch-island-reach))))
+    (if (null? far)
+	instrs
+	(let* (;; The islands go before the instructions at which the
+	       ;; estimate passes each multiple of the gap, never after
+	       ;; the last instruction (a top-level block's last RETURN
+	       ;; stays last for the cold linker).
+	       (spots (iterate walk ((l placed) (next branch-island-gap)
+				     (acc '()))
+			(cond ((or (null? l) (null? (cdr l))) (reverse acc))
+			      ((>= (cdr (car l)) next)
+			       (walk (cdr l) (+ (cdr (car l)) branch-island-gap)
+				     (cons (cdr (car l)) acc)))
+			      (else (walk (cdr l) next acc)))))
+	       (n (length spots))
+	       ;; (label . entry labels by island), and each island's
+	       ;; skip label.
+	       (entries (map (lambda (lab)
+			       (cons lab (map (lambda (s) (gensym "ISLAND"))
+					      spots)))
+			     far))
+	       (skips (map (lambda (s) (gensym "SKIP")) spots))
+	       (island-pos (lambda (k) (nth spots k)))
+	       (entry (lambda (lab k) (nth (cdr (assq lab entries)) k)))
+	       ;; Where island K's entry for LAB goes.
+	       (onward (lambda (lab k)
+			 (let ((to (table-entry labels lab)))
+			   (cond ((<= (abs (- to (island-pos k)))
+				      branch-island-reach)
+				  lab)
+				 ((< (island-pos k) to) (entry lab (+ k 1)))
+				 (else (entry lab (- k 1)))))))
+	       ;; Where a reference at POS to LAB goes.
+	       (via (lambda (lab pos)
+		      (let ((to (table-entry labels lab)))
+			(cond ((<= (abs (- to pos)) branch-island-reach) lab)
+			      ((< pos to)
+			       ;; The first island after POS.
+			       (iterate find ((k 0))
+				 (if (> (island-pos k) pos)
+				     (entry lab k)
+				     (find (+ k 1)))))
+			      (else
+			       ;; The last island before POS.
+			       (iterate find ((k (- n 1)))
+				 (if (<= (island-pos k) pos)
+				     (entry lab k)
+				     (find (- k 1))))))))))
+	  (when (zero? n)
+	    (error "Internal error: a far label with no room for a branch island."))
+	  (let ((out
+		 (iterate walk ((l placed) (k 0) (acc '()))
+		   (if (null? l)
+		       (reverse acc)
+		       (let* ((i (car (car l)))
+			      (pos (cdr (car l)))
+			      (acc (if (and (< k n) (= pos (island-pos k)))
+				       (append
+					(reverse
+					 `((long-branch ,(nth skips k))
+					   ,@(splice
+					      (map (lambda (lab)
+						     `((label ,(entry lab k))
+						       (long-branch ,(onward lab k))))
+						   far))
+					   (label ,(nth skips k))))
+					acc)
+				       acc))
+			      (k (if (and (< k n) (= pos (island-pos k)))
+				     (+ k 1)
+				     k))
+			      (lab (branch-island-label i)))
+			 (walk (cdr l) k
+			       (cons (if (and lab (memq lab far))
+					 (list* (car i) (via lab pos) (cddr i))
+					 i)
+				     acc)))))))
+	    ;; Every hop must now be within a long label's reach.
+	    (let* ((p (branch-island-positions out ipr))
+		   (still (branch-island-far-labels (car p) (cdr p) 8000)))
+	      (unless (null? still)
+		(error "Branches to ~S are too far even by way of islands." still)))
+	    out)))))
 
 (define (tiny-number? x)
   (and (integer? x)

@@ -45,3 +45,34 @@ case $out in
   *'(#T #T)'*) echo "PASS BC-4 define-constant pair and string folded across files";;
   *) echo "$out" | tail -3; fail "BC-4 define-constant pair and string folded across files";;
 esac
+
+# BC-6: a call of more than 255 arguments, a POP of more than 255, and
+# a branch over about 1000 calls (beyond a long branch's reach at four
+# instructions per ref) compile, as bytecode and natively.
+{
+  printf '(define (rg-big-call) (vector'
+  i=0; while test $i -lt 300; do printf ' %d' $i; i=$((i+1)); done
+  printf '))\n(define rg-count 0)\n(define (rg-f k) (set! rg-count (+ rg-count k)) k)\n'
+  printf '(define (rg-far x) (cond ((= x 0)'
+  i=0; while test $i -lt 1500; do printf ' (rg-f 1)'; i=$((i+1)); done
+  printf ' (quote zero)) (else (quote other))))\n'
+  printf '(define (rg-many-lets)\n (let ('
+  i=0; while test $i -lt 300; do printf ' (v%d %d)' $i $i; i=$((i+1)); done
+  printf ')\n  (+ v0 v299 (length (list (rg-f 0))))))\n'
+} > rg-big.oak
+oak -- --compile rg-big --exit >big.log 2>&1 || { tail -3 big.log; fail "BC-6 compile"; }
+out=$(oak -- --load rg-big.oa --eval "(print (list (length (rg-big-call)) (rg-far 1) (rg-far 0) rg-count (rg-many-lets)) standard-output)" --exit 2>&1)
+case $out in
+  *'(300 OTHER ZERO 1500 300)'*) echo "PASS BC-6 more than 255 arguments, far branches";;
+  *) echo "$out" | tail -3; fail "BC-6 more than 255 arguments, far branches";;
+esac
+if test -f native.so; then
+  cp rg-big.oak rg-big-n.oak
+  oak -- --compile-native rg-big-n --exit >big-n.log 2>&1 || { tail -3 big-n.log; fail "BC-6 native compile"; }
+  out=$(oak -- --load rg-big-n.oa --eval "(print (list (length (rg-big-call)) (rg-far 1) (rg-far 0) rg-count (rg-many-lets)) standard-output)" --exit 2>&1)
+  case $out in
+    *'(300 OTHER ZERO 1500 300)'*) echo "PASS BC-6 native";;
+    *) echo "$out" | tail -3; fail "BC-6 native";;
+  esac
+fi
+
