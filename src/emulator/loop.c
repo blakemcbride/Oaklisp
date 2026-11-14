@@ -457,8 +457,23 @@ loop(ref_t initial_tos)
 		  TRAP1(2);
 		PEEKVAL() = INT_TO_REF((ssize_t)a);
 	      }
+#elif OAK_WORD_SIZE == 64
+	      /* No 128-bit type: the product of two 62-bit fixnums can
+		 overflow 64 bits, so it is formed unsigned (wrapping is
+		 defined there) and checked by dividing back (IN-7).
+		 Neither operand is INT64_MIN, so the division cannot
+		 overflow. */
+	      {
+		int64_t ia = (int64_t)REF_TO_INT(x), ib = (int64_t)REF_TO_INT(y);
+		int64_t a = (int64_t)((uint64_t)ia * (uint64_t)ib);
+		int64_t highcrap = a >> (OAK_WORD_SIZE - (TAGSIZE + 1));
+		if ((ib != 0 && a / ib != ia) || (highcrap != 0 && highcrap != -1))
+		  TRAP1(2);
+		PEEKVAL() = INT_TO_REF(a);
+	      }
 #elif defined(HAVE_LONG_LONG)
-	      /* "long long" here means int64 */
+	      /* "long long" here means int64; two 30-bit fixnums' product
+		 fits in it. */
 	      {
 		int64_t a = (int64_t)REF_TO_INT(x) * (int64_t)REF_TO_INT(y);
 		int highcrap = a >> (OAK_WORD_SIZE - (TAGSIZE+1));
