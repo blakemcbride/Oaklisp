@@ -6,6 +6,7 @@
 *.bin
 compile-me-check/
 native-check/
+native-reload/
 native-parity/
 standalone/
 restargs-check/

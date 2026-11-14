@@ -13,4 +13,22 @@ grep -q 'ON_FN(0)' native-me.c || fail "no C functions"
 run_oak_test native-check.oak --load native-me || fail "checks failed"
 # The same object loaded from another directory finds its module.
 cd .. && run_oak_test native-check.oak --load native-check/native-me || fail "checks failed from elsewhere"
+
+# A module recompiled in the same process is loaded again: dlopen of
+# its path answered the module loaded first, whose code went on
+# running (NR-3).
+rm -rf native-reload && mkdir native-reload && cd native-reload || exit 99
+echo '(define (nr3-version) 1)' > nr3.oak
+echo '(define (nr3-version) 2)' > nr3-v2.oak
+out=$(oak -- --compile-native nr3 --load nr3 \
+	--eval '(print (list (quote nr3) (nr3-version)) standard-output)' \
+	--eval '(rename-file "nr3-v2.oak" "nr3.oak")' \
+	--compile-native nr3 --load nr3 \
+	--eval '(print (list (quote nr3) (nr3-version)) standard-output)' \
+	--exit 2>&1)
+printf '%s' "$out" | grep -q '(NR3 1)' && printf '%s' "$out" | grep -q '(NR3 2)' \
+  && ! printf '%s' "$out" | grep -q 'not loaded' \
+  || { printf '%s\n' "$out" | tail -5; fail "a recompiled module was not reloaded"; }
+
+cd .. || exit 99
 echo "native test passed"

@@ -73,6 +73,9 @@ oak_load_pending_native_modules(void)
 
 #ifdef HAVE_DLOPEN
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #endif
 
 /* Every function of every loaded module, by name.  A name loaded
@@ -211,6 +214,144 @@ oak_native_lookup(ref_t seg)
   return oak_native_known(seg);
 }
 
+#ifdef HAVE_DLOPEN
+/* The files modules were loaded from, as they were then.  dlopen of a
+   path already loaded answers the module loaded first, whatever the
+   file holds now, so a module recompiled in this process kept running
+   its old code and its new stubs named functions nobody had
+   registered (NR-3).  A changed file is loaded from a private copy
+   instead; an unchanged one is the module last loaded from it, as
+   before. */
+struct loaded_file {
+  char *path;
+  void *handle;
+  dev_t dev;
+  ino_t ino;
+  off_t size;
+  time_t mtime;
+  struct loaded_file *next;
+};
+static struct loaded_file *loaded_files = NULL;
+
+static struct loaded_file *
+loaded_file_find(const char *path)
+{
+  struct loaded_file *f;
+
+  for (f = loaded_files; f != NULL; f = f->next)
+    if (strcmp(f->path, path) == 0)
+      return f;
+  return NULL;
+}
+
+/* Note PATH (as stat ST found it) loaded as HANDLE.  Under
+   native_lock. */
+static void
+loaded_file_note(const char *path, const struct stat *st, void *handle)
+{
+  struct loaded_file *f = loaded_file_find(path);
+
+  if (f == NULL)
+    {
+      f = xmalloc(sizeof(*f));
+      f->path = strdup(path);
+      f->next = loaded_files;
+      loaded_files = f;
+    }
+  f->handle = handle;
+  f->dev = st->st_dev;
+  f->ino = st->st_ino;
+  f->size = st->st_size;
+  f->mtime = st->st_mtime;
+}
+
+/* dlopen of a copy of PATH, made in TMPDIR and unlinked once open. */
+static void *
+dlopen_copy(const char *path)
+{
+  const char *dir = getenv("TMPDIR");
+  char *tmp;
+  char buf[65536];
+  int in, out;
+  ssize_t n;
+  bool ok = true;
+  void *handle = NULL;
+
+  if (dir == NULL || *dir == '\0')
+    dir = "/tmp";
+  tmp = xmalloc(strlen(dir) + 32);
+  sprintf(tmp, "%s/oaknative-XXXXXX", dir);
+  in = open(path, O_RDONLY);
+  out = in < 0 ? -1 : mkstemp(tmp);
+  if (in < 0 || out < 0)
+    {
+      fprintf(stderr, "Unable to copy native module %s to reload it.\n",
+	      path);
+      if (in >= 0)
+	close(in);
+      free(tmp);
+      return NULL;
+    }
+  while (ok && (n = read(in, buf, sizeof buf)) != 0)
+    {
+      char *p = buf;
+
+      if (n < 0)
+	ok = false;
+      while (ok && n > 0)
+	{
+	  ssize_t w = write(out, p, (size_t)n);
+
+	  if (w <= 0)
+	    ok = false;
+	  else
+	    p += w, n -= w;
+	}
+    }
+  close(in);
+  if (close(out) != 0)
+    ok = false;
+  if (ok)
+    handle = dlopen(tmp, RTLD_NOW | RTLD_LOCAL);
+  else
+    fprintf(stderr, "Unable to copy native module %s to reload it.\n",
+	    path);
+  unlink(tmp);
+  free(tmp);
+  return handle;
+}
+
+/* dlopen of PATH as it is now (NR-3, above). */
+static void *
+dlopen_current(const char *path)
+{
+  struct stat st;
+  struct loaded_file *f;
+  void *handle = NULL;
+  bool seen;
+
+  if (stat(path, &st) != 0)
+    return dlopen(path, RTLD_NOW | RTLD_LOCAL);	/* dlerror says why */
+  NATIVE_LOCK();
+  f = loaded_file_find(path);
+  seen = f != NULL;
+  if (seen && f->dev == st.st_dev && f->ino == st.st_ino
+      && f->size == st.st_size && f->mtime == st.st_mtime)
+    handle = f->handle;
+  NATIVE_UNLOCK();
+  if (handle != NULL)
+    return handle;
+  handle = seen ? dlopen_copy(path) : dlopen(path, RTLD_NOW | RTLD_LOCAL);
+  if (handle != NULL)
+    {
+      NATIVE_LOCK();
+      loaded_file_note(path, &st, handle);
+      NATIVE_UNLOCK();
+    }
+  return handle;
+}
+#endif
+
 bool
 oak_native_load(const char *path)
 {
@@ -226,15 +367,17 @@ oak_native_load(const char *path)
 
       strcpy(here, "./");
       strcat(here, path);
-      handle = dlopen(here, RTLD_NOW | RTLD_LOCAL);
+      handle = dlopen_current(here);
       free(here);
     }
   else
-    handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    handle = dlopen_current(path);
   if (handle == NULL)
     {
+      const char *why = dlerror();
+
       fprintf(stderr, "Unable to load native module %s: %s\n",
-	      path, dlerror());
+	      path, why != NULL ? why : "it could not be copied");
       return false;
     }
   m = (const oak_native_module *)dlsym(handle, "oak_native_module_info");
