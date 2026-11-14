@@ -821,6 +821,18 @@
 
 (set! #*native-exclusions '())
 
+;;; Instructions never escaped, excluded or not: those with an inline
+;;; ref would shift the stub's layout, and those with a label lose it.
+(define native-never-escaped
+  '(load-glo load-glo-con load-imm load-code
+    branch branch-t branch-nil long-branch long-branch-t long-branch-nil
+    funcall-cxt-br ^super-cxt-br push-cxt push-cxt-long label))
+
+(define (native-excluded? op)
+  (and (not (memq op native-never-escaped))
+       (or (memq op #*native-exclusions)
+	   (memq 'all #*native-exclusions))))
+
 (define (native-count-escape op)
   (let ((x (assq op native-escape-counts)))
     (if x
@@ -1205,7 +1217,7 @@
 	       ;; "else", and resume after it.
 	       ((escape prefix instr)
 		(when (and #*native-strict?
-			   (not (memq (car instr) #*native-exclusions)))
+			   (not (native-excluded? (car instr))))
 		  (error "No C translation for ~S (native compiler, strict mode)."
 			 instr))
 		(let ((k (new-resume)))
@@ -1419,8 +1431,7 @@
 	 (unless (null? todo)
 	  (let ((instr (car todo)))
 	  (let* ((op (car instr))
-		 (excluded? (or (memq op #*native-exclusions)
-				(memq 'all #*native-exclusions)))
+		 (excluded? (native-excluded? op))
 		 (top0 (native-astack-ref astack 0))
 		 (glo-sym (and (pair? top0) (eq? (car top0) 'glo)
 			       (cdr top0)))
@@ -1433,8 +1444,7 @@
 		       (memq (car (car (cdr todo)))
 			     '(branch-t long-branch-t
 			       branch-nil long-branch-nil))
-		       (not (memq (car (car (cdr todo)))
-				  #*native-exclusions))
+		       (not (native-excluded? (car (car (cdr todo)))))
 		       (car (cdr todo))))
 		 ;; The operation this FUNCALL calls was just pushed
 		 ;; from a global: resolved statically when that is

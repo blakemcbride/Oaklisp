@@ -14,7 +14,19 @@ run_oak_test native-check.oak --load native-me || fail "checks failed"
 # The same object loaded from another directory finds its module.
 cd .. && run_oak_test native-check.oak --load native-check/native-me || fail "checks failed from elsewhere"
 
+# Instructions excluded from translation (#*native-exclusions, a
+# bisection aid) are escaped without moving the stub's inline refs or
+# losing a branch's label (NC-8: (all) was an illegal instruction,
+# (load-imm) a crash on load).
 cd native-check || exit 99
+for ex in '(all)' '(load-imm load-glo branch-nil)'; do
+  rm -f native-me.oa native-me.so native-me.c
+  oak -- --eval "(bind ((#*native-exclusions (quote $ex))) (native-compile-file system-locale \"native-me\" #f))" \
+    --exit > exclusions.log 2>&1
+  test -f native-me.so || { tail -3 exclusions.log; fail "no module with the exclusions $ex"; }
+  run_oak_test native-check.oak --load native-me || fail "checks failed with the exclusions $ex"
+done
+
 # In strict mode (oakc), a block of more calls than there are resume
 # points is an error, not bytecode left for an executable that cannot
 # run it (NC-4).
