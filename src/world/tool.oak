@@ -569,8 +569,12 @@
 	 (tagize-ptr where-nil-lives))
 	((eq? c '#t)
 	 (tagize-ptr where-t-lives))
-	((number? c)
+	((integer? c)
 	 (tagize-int c))
+	;; As the C linker: a cold world holds fixnums only (BC-10: a
+	;; ratio was tagged as a bogus pointer).
+	((number? c)
+	 (error "refgen: the constant ~S is not an integer; a cold world holds fixnums only." c))
 	((char? c)
 	 (tagize-imm (ash-left (#^number c) 6)))
 	((pair? c)

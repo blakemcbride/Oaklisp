@@ -403,6 +403,37 @@ static sexp_t *parse_atom(parser_t *p, int first_char)
             }
             return make_int(val);
         }
+        /* A ratio or a decimal is a number to the reader, so to
+           tool.oak, never a symbol: an integer if it comes out whole
+           (4/2, 3.0), else not something a cold world can hold
+           (BC-10: 3/4 was interned as a symbol). */
+        if (errno != ERANGE && (*end == '/' || *end == '.')) {
+            char *rest = end + 1, *end2;
+            long long den;
+            int whole = 0, digits = 1;
+            char *q;
+
+            for (q = rest; *q; q++)
+                if (!isdigit((unsigned char)*q))
+                    digits = 0;
+            if (digits && *end == '/' && *rest) {
+                den = strtoll(rest, &end2, 10);
+                if (errno != ERANGE && den != 0 && val % den == 0)
+                    return make_int(val / den);
+            } else if (digits && *end == '.') {
+                whole = 1;
+                for (q = rest; *q; q++)
+                    if (*q != '0')
+                        whole = 0;
+                if (whole)
+                    return make_int(val);
+            }
+            if (digits) {
+                fprintf(stderr, "oak-cold-linker: the constant %s is not an"
+                        " integer; a cold world holds fixnums only.\n", buf);
+                exit(1);
+            }
+        }
     }
 
     /* It's a symbol; upcase the characters that were not escaped */
@@ -524,31 +555,29 @@ static sexp_t *parse_hash(parser_t *p)
             return make_char((unsigned char)buf[0]);
 
         upcase_str(buf);
-        if (!strcmp(buf, "NEWLINE") || !strcmp(buf, "NL"))
-            return make_char(10);
-        if (!strcmp(buf, "SPACE") || !strcmp(buf, "SP"))
-            return make_char(32);
-        if (!strcmp(buf, "TAB"))
-            return make_char(9);
-        if (!strcmp(buf, "RETURN") || !strcmp(buf, "CR"))
-            return make_char(13);
-        if (!strcmp(buf, "BACKSPACE") || !strcmp(buf, "BS"))
-            return make_char(8);
-        if (!strcmp(buf, "DELETE") || !strcmp(buf, "DEL") || !strcmp(buf, "RUBOUT"))
-            return make_char(127);
-        if (!strcmp(buf, "ESCAPE") || !strcmp(buf, "ESC") || !strcmp(buf, "ALTMODE"))
-            return make_char(27);
-        if (!strcmp(buf, "NULL") || !strcmp(buf, "NUL"))
-            return make_char(0);
-        if (!strcmp(buf, "BELL") || !strcmp(buf, "BEL"))
-            return make_char(7);
-        if (!strcmp(buf, "PAGE") || !strcmp(buf, "FF"))
-            return make_char(12);
-        /* Oaklisp-specific character names */
-        if (!strcmp(buf, "COERCER"))
-            return make_char(25);   /* ASCII 25, used for #^ coercion syntax */
-        if (!strcmp(buf, "FLUID"))
-            return make_char(22);   /* ASCII 22, used for #* fluid syntax */
+        /* The names read-char.oak gives the reader, which tool.oak
+           reads with: the same set, so the two linkers agree (BC-10). */
+        {
+            static const struct { const char *name; int code; } names[] = {
+                {"NULL", 0}, {"NUL", 0}, {"SOH", 1}, {"STX", 2}, {"ETX", 3},
+                {"EOT", 4}, {"ENQ", 5}, {"ACK", 6}, {"BEL", 7}, {"BS", 8},
+                {"HT", 9}, {"NL", 10}, {"LF", 10}, {"VT", 11}, {"NP", 12},
+                {"FF", 12}, {"CR", 13}, {"SO", 14}, {"SI", 15}, {"DLE", 16},
+                {"DC1", 17}, {"DC2", 18}, {"DC3", 19}, {"DC4", 20},
+                {"NAK", 21}, {"SYN", 22}, {"ETB", 23}, {"CAN", 24},
+                {"EM", 25}, {"SUB", 26}, {"ALTMODE", 27}, {"ESCAPE", 27},
+                {"ESC", 27}, {"FS", 28}, {"GS", 29}, {"RS", 30}, {"US", 31},
+                {"DELETE", 127}, {"RUBOUT", 127}, {"DEL", 127},
+                {"RETURN", 13}, {"NEWLINE", 10}, {"FORM", 12}, {"PAGE", 12},
+                {"TAB", 9}, {"SPACE", 32}, {"BACKSPACE", 8}, {"BELL", 7},
+                {"FLUID", 22}, {"COERCER", 25},
+            };
+            size_t k;
+
+            for (k = 0; k < sizeof names / sizeof names[0]; k++)
+                if (!strcmp(buf, names[k].name))
+                    return make_char(names[k].code);
+        }
 
         fprintf(stderr, "Unknown character name: #\\%s\n", buf);
         exit(1);
