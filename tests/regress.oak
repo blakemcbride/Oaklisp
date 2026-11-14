@@ -316,3 +316,13 @@
 	     (rg-caught (lambda () (rg-read "#tru"))))
        '((#t #f #t #f) caught))
 
+;;; LIB-7: MAP and FOR-EACH of a list and a vector or string go by
+;;; index, whichever comes first.
+(check "LIB-7 map and for-each of several sequences"
+       (list (map + (vector 10 20) '(1 2))
+	     (map + '(1 2) (vector 10 20))
+	     (let ((acc '()))
+	       (for-each (lambda (a b) (set! acc (cons (cons a b) acc)))
+			 '(1 2) "ab")
+	       acc))
+       '(#(11 22) (11 22) ((2 . #\b) (1 . #\a))))

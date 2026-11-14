@@ -216,12 +216,45 @@
 (add-method (map (operation) op l . args)
   ((cond ((not (%list-arg? l)) general-sequence-map)
 	 ((= 0 (rest-length args)) map1)
-	 ((= 1 (rest-length args)) map2)
-	 ((= 2 (rest-length args)) map3)
-	 ((= 3 (rest-length args)) map4)
-	 ((= 4 (rest-length args)) map5)
+	 ((= 1 (rest-length args)) %map2-entry)
+	 ((= 2 (rest-length args)) %map3-entry)
+	 ((= 3 (rest-length args)) %map4-entry)
+	 ((= 4 (rest-length args)) %map5-entry)
 	 (else general-map))
    op l . args))
+
+;;; The list methods are taken only when every argument is a list: a
+;;; vector or string after a list sends them all by index, as it does
+;;; first.  The entries check once; MAP2 and the rest recur without.
+
+(define-instance %map2-entry operation)
+(define-instance %map3-entry operation)
+(define-instance %map4-entry operation)
+(define-instance %map5-entry operation)
+
+(add-method (%map2-entry (operation) op l1 l2)
+  (if (%list-arg? l2)
+      (map2 op l1 l2)
+      (general-sequence-map op l1 l2)))
+
+(add-method (%map3-entry (operation) op l1 l2 l3)
+  (if (and (%list-arg? l2) (%list-arg? l3))
+      (map3 op l1 l2 l3)
+      (general-sequence-map op l1 l2 l3)))
+
+(add-method (%map4-entry (operation) op l1 l2 l3 l4)
+  (if (and (%list-arg? l2) (%list-arg? l3) (%list-arg? l4))
+      (map4 op l1 l2 l3 l4)
+      (general-sequence-map op l1 l2 l3 l4)))
+
+(add-method (%map5-entry (operation) op l1 l2 l3 l4 l5)
+  (if (and (%list-arg? l2) (%list-arg? l3) (%list-arg? l4) (%list-arg? l5))
+      (map5 op l1 l2 l3 l4 l5)
+      (general-sequence-map op l1 l2 l3 l4 l5)))
+
+(define (%all-list-args? l)
+  (or (null? l)
+      (and (%list-arg? (car l)) (%all-list-args? (cdr l)))))
 
 (add-method (map1 (operation) op l)
   (cond ((null? l) '())
@@ -252,7 +285,9 @@
 
 (labels (((aux args)
 	  (destructure (op . args) args
-	    (aux1 op args)))
+	    (if (%all-list-args? args)
+		(aux1 op args)
+		(apply general-sequence-map op args))))
 
 	 ((aux1 op list-of-lists)
 	  (cond ((null? (car list-of-lists)) '())
@@ -331,12 +366,52 @@
 (add-method (for-each (operation) op l . args)
   ((cond ((not (%list-arg? l)) general-sequence-for-each)
 	 ((= 0 (rest-length args)) for-each1)
-	 ((= 1 (rest-length args)) for-each2)
-	 ((= 2 (rest-length args)) for-each3)
-	 ((= 3 (rest-length args)) for-each4)
-	 ((= 4 (rest-length args)) for-each5)
+	 ((= 1 (rest-length args)) %for-each2-entry)
+	 ((= 2 (rest-length args)) %for-each3-entry)
+	 ((= 3 (rest-length args)) %for-each4-entry)
+	 ((= 4 (rest-length args)) %for-each5-entry)
 	 (else general-for-each))
    op l . args))
+
+(define-instance %for-each2-entry operation)
+(define-instance %for-each3-entry operation)
+(define-instance %for-each4-entry operation)
+(define-instance %for-each5-entry operation)
+
+(add-method (%for-each2-entry (operation) op l1 l2)
+  (if (%list-arg? l2)
+      (for-each2 op l1 l2)
+      (general-sequence-for-each op l1 l2)))
+
+(add-method (%for-each3-entry (operation) op l1 l2 l3)
+  (if (and (%list-arg? l2) (%list-arg? l3))
+      (for-each3 op l1 l2 l3)
+      (general-sequence-for-each op l1 l2 l3)))
+
+(add-method (%for-each4-entry (operation) op l1 l2 l3 l4)
+  (if (and (%list-arg? l2) (%list-arg? l3) (%list-arg? l4))
+      (for-each4 op l1 l2 l3 l4)
+      (general-sequence-for-each op l1 l2 l3 l4)))
+
+(add-method (%for-each5-entry (operation) op l1 l2 l3 l4 l5)
+  (if (and (%list-arg? l2) (%list-arg? l3) (%list-arg? l4) (%list-arg? l5))
+      (for-each5 op l1 l2 l3 l4 l5)
+      (general-sequence-for-each op l1 l2 l3 l4 l5)))
+
+;;; Six or more.
+(labels (((aux args)
+	  (destructure (op . args) args
+	    (if (%all-list-args? args)
+		(aux1 op args)
+		(apply general-sequence-for-each op args))))
+
+	 ((aux1 op list-of-lists)
+	  (unless (null? (car list-of-lists))
+	    (apply op (map car list-of-lists))
+	    (aux1 op (map cdr list-of-lists)))))
+
+	(add-method (general-for-each (operation) op . lists)
+	  (listify-args aux op . lists)))
 
 (add-method (for-each1 (operation) op l)
   (if l (block (op (car l))
