@@ -306,6 +306,17 @@ extern bool_int trace_files;
 #define PTR_TO_REF(p)   ((ref_t)((ref_t)(p) | PTR_TAG))
 #endif
 
+/* Point e_bp at the instance variables, OFFSET words (a fixnum ref)
+   into the receiver Y, of the method found for it.  An immediate
+   receiver has none, and leaves e_bp as it is: one computed from it is
+   any word at all, which in a frame can pass for a pointer into the
+   heap, to the copying collector and a dump's compaction (GC-8). */
+#define SET_RECEIVER_BP(y, offset)				\
+  do {								\
+    if (TAG_IS((y), PTR_TAG))					\
+      e_bp = REF_TO_PTR(y) + REF_TO_INT(offset);		\
+  } while (0)
+
 /* Put q's tag onto p */
 #define PTR_TO_TAGGED(p,q) ((ref_t)((ref_t)(p) + ((q) & TAG_MASK)))
 

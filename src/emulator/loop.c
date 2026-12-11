@@ -1897,7 +1897,7 @@ loop(ref_t initial_tos)
 			  {
 			    maybe_put(trace_mcache, "H");
 			    e_current_method = cached_meth;
-			    e_bp = REF_TO_PTR(y) + REF_TO_INT(cached_off);
+			    SET_RECEIVER_BP(y, cached_off);
 			  }
 			else goto cache_miss;
 		      }
@@ -1910,9 +1910,7 @@ loop(ref_t initial_tos)
 		    {
 		      maybe_put(trace_mcache, "H");
 		      e_current_method = REF_SLOT(x, OPERATION_CACHE_METH_OFF);
-		      e_bp =
-			REF_TO_PTR(y) +
-			REF_TO_INT(REF_SLOT(x, OPERATION_CACHE_TYPE_OFF_OFF));
+		      SET_RECEIVER_BP(y, REF_SLOT(x, OPERATION_CACHE_TYPE_OFF_OFF));
 		    }
 		  else
 		    {
@@ -1941,7 +1939,7 @@ loop(ref_t initial_tos)
 		      /* This could be dispensed with if meth_type has no
 		         ivars and isn't variable-length-mixin. */
 		      offset = lookup_bp_offset(y_type, meth_type);
-		      e_bp = REF_TO_PTR(y) + REF_TO_INT(offset);
+		      SET_RECEIVER_BP(y, offset);
 
 #ifdef OP_TYPE_METH_CACHE
 		      maybe_put(trace_mcache, "M");
@@ -2472,7 +2470,7 @@ loop(ref_t initial_tos)
 		   ivars and isn't variable-length-mixin. */
 		{
 		  ref_t offset = lookup_bp_offset(y_type, meth_type);
-		  e_bp = REF_TO_PTR(y) + REF_TO_INT(offset);
+		  SET_RECEIVER_BP(y, offset);
 		}
 	      }
 

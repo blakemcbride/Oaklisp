@@ -916,7 +916,7 @@ oak_rt_super_call(oak_rt_fn * fn)
       return 0;
     }
   offset = lookup_bp_offset(y_type, meth_type);
-  e_bp = REF_TO_PTR(y) + REF_TO_INT(offset);
+  SET_RECEIVER_BP(y, offset);
 
   x = e_current_method;
   e_env = REF_TO_PTR(REF_SLOT(x, METHOD_ENV_OFF));

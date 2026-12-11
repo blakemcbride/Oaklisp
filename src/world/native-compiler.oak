@@ -959,7 +959,7 @@
 			 (emit (format #f "if (x == *LOC_TO_PTR(ON_CONST(C~D))" cv))
 			 (emit (format #f "    && (y = *LOC_TO_PTR(ON_CONST(C~D)), TAG_IS(y, PTR_TAG))" cm))
 			 (emit "    && sp - value_stack.bp >= 1 && !ON_PENDING())")
-			 (emit (format #f "  { e_bp = REF_TO_PTR(sp[-1]) + REF_TO_INT(*LOC_TO_PTR(ON_CONST(C~D)));" co))
+			 (emit (format #f "  { SET_RECEIVER_BP(sp[-1], *LOC_TO_PTR(ON_CONST(C~D)));" co))
 			 (emit (format #f "    ON_DIRECT_JUMP(y, ON_DC_FN_~D); }" serial))))))))
 
 	       ;; ^SUPER at the call site (see NATIVE-SUPER-CELL), after the

@@ -424,7 +424,7 @@ oak_native_call_1(oak_native_fn * fn, int ignore_signal)
       if (!oak_mcache_read(op, y_type, &m, &offset)
 	  && (m = oak_native_find_method(op, y_type, &offset)) == e_nil)
 	return 0;
-      e_bp = REF_TO_PTR(y) + REF_TO_INT(offset);
+      SET_RECEIVER_BP(y, offset);
     }
   else if (!TAG_IS(m, PTR_TAG) || REF_SLOT(m, 0) != e_method_type)
     return 0;
@@ -550,7 +550,7 @@ oak_native_direct_return(unsigned *k)
        oak_native_fn _on_fn = OAK_LOAD_RELAXED(&(s)->fn);		\
        if (ON_SITE_CHECK(s, seq1))					\
 	 { SATB_READ_RAW(_on_m);					\
-	   if (bp) e_bp = REF_TO_PTR(sp[-1]) + REF_TO_INT(_on_o);	\
+	   if (bp) SET_RECEIVER_BP(sp[-1], _on_o);			\
 	   e_current_method = _on_m;					\
 	   e_code_segment = _on_c;					\
 	   e_env = REF_TO_PTR(_on_e);					\
@@ -565,7 +565,7 @@ oak_native_direct_return(unsigned *k)
        ref_t _on_o = OAK_LOAD_RELAXED(&(s)->offset);			\
        if (ON_SITE_CHECK(s, seq1))					\
 	 { SATB_READ_RAW(_on_m);					\
-	   if (bp) e_bp = REF_TO_PTR(sp[-1]) + REF_TO_INT(_on_o);	\
+	   if (bp) SET_RECEIVER_BP(sp[-1], _on_o);			\
 	   e_current_method = _on_m;					\
 	   e_code_segment = _on_c;					\
 	   e_env = REF_TO_PTR(_on_e);					\

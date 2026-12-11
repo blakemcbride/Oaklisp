@@ -82,6 +82,32 @@ test "$status" = 0 || fail "LOAD-WORLD from a program failed (exit status $statu
 printf '%s' "$out" | grep -q '(42 20000 399960001 VALUE #T)' || fail "the world LOAD-WORLD loaded lost its state"
 rm -f dw-prog.oak dw-prog.out dw-prog.bin
 
+# A world dumped out of a method called on a fixnum: the frames of such
+# calls, 700 here with fixnums about the address of a vector, held what
+# passed for pointers into the heap, and the dump's compaction followed
+# them (GC-8).
+cat > dw-fix.oak <<'EOF'
+(define dw-v
+  (let ((v (make simple-vector 400)))
+    (dotimes (i 400 v) (set! (nth v i) (list i)))))
+(define dw-base (%pointer dw-v))
+(define-instance dw-op operation)
+(define (dw-go k)
+  (cond ((= k 700) (dump-world "dw-fix.bin") 0)
+	(else (dw-op (+ k dw-base)))))
+(add-method (dw-op (fixnum) n) (+ 1 (dw-go (+ (- n dw-base) 1))))
+(format #t "~&called ~D~%" (dw-go 0))
+EOF
+rm -f dw-fix.bin
+oak -- --load dw-fix --exit > dw-fix.out 2>&1
+grep -q '^called 700$' dw-fix.out \
+  || { tail -3 dw-fix.out; fail "a dump out of fixnum methods"; }
+out=$("$OAKLISP" --batch --world ./dw-fix.bin -- --locale system-locale \
+  --eval '(print (nth dw-v 399) standard-output)' --exit 2>&1)
+printf '%s' "$out" | grep -q '(399)$' \
+  || { echo "$out" | tail -3; fail "the world dumped out of fixnum methods"; }
+rm -f dw-fix.oak dw-fix.out dw-fix.bin
+
 # A world dumped by a file's own load: in the dumped world the load
 # mutexes start free, so the file loads again (TH-6: it waited for
 # ever on the mutex of the load that dumped).
