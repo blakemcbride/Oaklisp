@@ -476,6 +476,40 @@ void set_gc_flag (bool flag)
 #endif
 }
 
+#ifdef THREADS
+/* After set_gc_flag(true), wait until every other thread is stopped at
+   a safepoint.  The thread slots there are, as many as were waited
+   for: thread creation meanwhile cannot make us look at a slot that is
+   not set up. */
+int
+oak_threads_await_ready(void)
+{
+  int count = OAK_LOAD_RELAXED(&next_index);
+  int i = 0;
+
+  /* All of them in one pass: a thread not yet stopped may make another
+     in a slot already passed. */
+  while (i < count)
+    if (GC_READY(i) || GC_THREAD_DEAD(i))
+      i++;
+    else {
+      oak_thread_yield();
+      i = 0;
+    }
+  return count;
+}
+
+/* Stop every other thread, for good: what follows writes the world and
+   exits. */
+void
+oak_threads_stop(void)
+{
+  GC_READY_SET(oak_thread_index_var);
+  set_gc_flag(true);
+  (void)oak_threads_await_ready();
+}
+#endif
+
 /* Increment uses the gc lock since we must be sure that a new thread
    does not get started and begin processing while the gc is already
    running.  The get_next_index additionally ensures that no two

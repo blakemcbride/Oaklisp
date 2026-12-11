@@ -53,6 +53,10 @@ extern __thread int oak_thread_index_var __attribute__((tls_model("initial-exec"
    every entry point (oaklisp.c, embed-native.c) does first. */
 extern void oak_thread0_init(void);
 
+/* A stop of every other thread (threads.c). */
+extern int oak_threads_await_ready(void);
+extern void oak_threads_stop(void);
+
 /* Around a call that may block (input, output to a pipe, the C
    compiler) made with this thread's stacks synchronized: the thread
    counts as at a safepoint meanwhile, so a collection does not wait for

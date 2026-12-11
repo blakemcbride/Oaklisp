@@ -468,7 +468,8 @@ set_external_full_gc(bool full)
 void
 gc(bool pre_dump, bool full_gc, char *reason, size_t amount)
 /*
- *     pre_dump        About to dump world?  (discards stacks)
+ *     pre_dump        About to dump world and exit?  (discards stacks,
+ *                     so the other threads stay stopped)
  *     full_gc         Reclaim garbage from spatic space too?
  *     reason          The reason for this GC, human readable.
  *     amount          The amount of space that is needed.
@@ -479,10 +480,8 @@ gc(bool pre_dump, bool full_gc, char *reason, size_t amount)
   ref_t *p;
   gc_timer_t pause;
 #ifdef THREADS
-  bool ready=false;
   int my_index;
   int gc_thread_count;
-  int i;
   int *my_index_p;
   gc_timer_t handshake;
 
@@ -498,20 +497,7 @@ gc(bool pre_dump, bool full_gc, char *reason, size_t amount)
   set_gc_flag (true);
   gc_stats_begin(&pause, GC_EV_COPY);
   gc_stats_begin(&handshake, GC_EV_HANDSHAKE);
-  /* Snapshot next_index so thread creation during GC cannot cause
-     us to read uninitialized gc_ready[] slots. */
-  gc_thread_count = OAK_LOAD_RELAXED(&next_index);
-
-  while (ready == false) {
-    ready = true;
-    for (i = 0; i < gc_thread_count; i++) {
-      if (!GC_READY(i) && !GC_THREAD_DEAD(i)) {
-	  ready = false;
-	  oak_thread_yield();
-	  break;
-      }
-    }
-  }
+  gc_thread_count = oak_threads_await_ready();
   gc_stats_end(&handshake, GC_EV_HANDSHAKE, reason);
 #else
   gc_stats_begin(&pause, GC_EV_COPY);
@@ -918,13 +904,19 @@ gc_top:
 #endif
 
 #ifdef THREADS
-  my_index_p = oak_tls_get(index_key);
-  my_index = *my_index_p;
-  GC_READY_CLEAR(my_index);
-  set_gc_flag (false);
+  /* Before a dump the other threads stay where they are: their stacks
+     were no roots, and the image is written, and the process exits,
+     with them stopped (TH-11). */
+  if (!pre_dump)
+    {
+      my_index_p = oak_tls_get(index_key);
+      my_index = *my_index_p;
+      GC_READY_CLEAR(my_index);
+      set_gc_flag (false);
 #ifdef USE_MARK_SWEEP
-  ms_gc_release();
+      ms_gc_release();
 #endif
+    }
 #endif
   {
     double ms = gc_stats_end(&pause, GC_EV_COPY, reason);

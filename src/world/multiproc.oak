@@ -462,6 +462,8 @@
 ;;; the scheduler.
 
 (define (init-threads-at-boot)
+  ;; A world dumped with scheduler threads parked has their indices.
+  (set! *idle-schedulers* '())
   (if (%threads-enabled?)
       (init-thread-infrastructure)
       (init-process-object)))

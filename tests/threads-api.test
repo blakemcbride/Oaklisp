@@ -43,6 +43,41 @@ else
   echo "no native module built; native leg skipped"
 fi
 
+# --dump at exit stops the other threads, at work or parked, and writes
+# a world that runs (TH-11: they went on while it was written, on stacks
+# the collection before it had discarded).
+cat > dump-threads.oak <<'EOF'
+(define kept (iota 5))
+(define lock (make mutex))
+(define never (make condition-variable))
+(define (spin)
+  (iterate l ((i 0) (acc '()))
+    (l (+ i 1) (if (zero? (modulo i 1000)) '() (cons (list i i) acc)))))
+(dotimes (i 4) (make-thread spin))
+(make-thread (lambda () (thread-sleep 60000)))
+(make-thread (lambda () (with-mutex lock (condition-wait never lock))))
+(thread-sleep 100)
+EOF
+for i in 1 2 3; do
+  rm -f dump-threads.bin dump-threads.bin.tmp
+  limit 60 "$OAKLISP" --batch --world "$OAKWORLD" \
+    --dump dump-threads.bin -- --locale system-locale --pthreads 3 \
+    --load dump-threads --exit > dump-threads.out 2>&1
+  rc=$?
+  test $rc = 0 && test -f dump-threads.bin && test ! -f dump-threads.bin.tmp \
+    || { tail -5 dump-threads.out; fail "a dump with threads running: exit $rc"; }
+  out=$(limit 60 "$OAKLISP" --batch --world ./dump-threads.bin -- \
+	  --locale system-locale --pthreads 3 \
+	  --eval '(print (list kept (force (future 7)) (thread-join (make-thread (lambda () (apply + kept))))) standard-output)' \
+	  --exit 2>&1) || fail "the world dumped with threads running does not run"
+  case $out in
+    *"((1 2 3 4 5) 7 15)"*) ;;
+    *) echo "$out"; fail "the world dumped with threads running is wrong";;
+  esac
+done
+rm -f dump-threads.bin
+echo "dumps with threads running pass"
+
 # A thread blocked reading, opening a FIFO or writing to a full pipe is
 # not waited for by the collections of another (thread-blocking.oak).
 # What it waits for comes once the other thread is done, or after 20

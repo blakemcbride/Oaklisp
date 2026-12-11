@@ -510,6 +510,10 @@ maybe_dump_world(int dumpstackp)
     }
   if (dump_flag)
     {
+      /* The other threads are stopped before the image is written, by
+	 the collection or in its place, and not let go again: they went
+	 on with stacks that had been no roots, changing the heap that
+	 was being written (TH-11). */
 #ifdef USE_MARK_SWEEP
       /* The image dump_world writes holds spatic and new space, not the
 	 mark-sweep collector's regions: without the compaction into new
@@ -535,7 +539,10 @@ maybe_dump_world(int dumpstackp)
 	  ok = dump_world(true);
 	}
       else
-	ok = dump_world(false);
+	{
+	  THREADY(oak_threads_stop());
+	  ok = dump_world(false);
+	}
       if (!ok)
 	exit(EXIT_FAILURE);
 #endif
