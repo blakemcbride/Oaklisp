@@ -47,6 +47,7 @@
 
 
 volatile sig_atomic_t signal_poll_flag = 0;
+bool signal_polling = false;
 
 static void
 intr_proc(int sig)
@@ -66,6 +67,7 @@ void
 enable_signal_polling(void)
 {
   signal_poll_flag = 0;
+  signal_polling = true;
 #if defined(_MSC_VER) && !defined(__MINGW32__)
   if (signal(SIGINT, intr_proc) == SIG_ERR)
     fprintf(stderr, "Cannot enable signal polling.\n");

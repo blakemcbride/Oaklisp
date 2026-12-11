@@ -58,6 +58,55 @@ else
   echo "no native module built: the native run skipped"
 fi
 
+# And while the main thread waits for another, or sleeps (TH-17): it
+# has to be interrupted before the other is done waiting, two seconds
+# after the SIGINT.
+threads=$(oak -- --eval '(print (%threads-enabled?) standard-output)' --exit 2>&1 | tail -c 3)
+case $threads in *T*)
+cat > waits.oak <<'EOF'
+(define m (make mutex))
+(define cv (make condition-variable))
+(define (late)
+  (make-thread (lambda ()
+		 (thread-sleep 3000)
+		 (format #t "~&late~%")
+		 (flush standard-output)
+		 (with-mutex m (condition-notify-all cv))
+		 'done)))
+(define (joins) (thread-join (late)))
+(define (waits) (late) (with-mutex m (condition-wait cv m)) 'done)
+(define (naps) (late) (thread-sleep 4000) 'done)
+EOF
+for f in joins waits naps; do
+  (exec "$OAKLISP" --world "$OAKWORLD" -- --locale system-locale --load waits \
+     --eval '(format #t "started~%")' --eval '(flush standard-output)' \
+     --eval "(format #t \"result ~A~%\" ($f))" --exit < resume.in > $f.out 2>&1) &
+  pid=$!
+  i=0
+  while ! grep -q '^started' $f.out 2>/dev/null; do
+    i=$((i + 1)); test $i -lt 600 || break
+    sleep 0.1
+  done
+  sleep 1
+  kill -INT $pid
+  i=0
+  while kill -0 $pid 2>/dev/null; do
+    i=$((i + 1)); test $i -lt 600 || { kill -9 $pid; break; }
+    sleep 0.1
+  done
+  wait $pid
+  echo "== $f: exit status $?"
+  cat $f.out
+  intr=$(grep -n 'User interrupt' $f.out | sed 's/:.*//;q')
+  late=$(grep -n '^late' $f.out | sed 's/:.*//;q')
+  if test -n "$intr" && test -n "$late" && test $intr -lt $late && grep -q '^result DONE' $f.out; then
+    echo "ok: $f interrupted and resumed"
+  else
+    echo "FAIL: $f was not interrupted and resumed"; status=1
+  fi
+done
+esac
+
 # A fault in the VM: recovered into the debugger, which finds standard
 # input at its end and exits with status 1; with --batch, as before, a
 # plain crash.

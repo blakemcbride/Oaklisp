@@ -31,9 +31,13 @@
 #include "gc.h"
 #include "gc-stats.h"
 #include "lineedit.h"
+#include "signals.h"
 #ifdef USE_MARK_SWEEP
 #include "gc-ms.h"
 #endif
+
+/* How often thread 0, parked or asleep, looks whether a ^C has come. */
+#define SIGNAL_LOOK_MS 100
 
 #ifdef THREADS
 int next_index = 0;
@@ -472,27 +476,34 @@ oak_thread_park(long ms)
 #ifdef THREADS
   int idx = *(int *)oak_tls_get(index_key);
   long left = ms < 0 ? 0 : ms;
+  /* A ^C is thread 0's to answer, and a signal handler can't wake it:
+     it looks now and then whether one has come. */
+  const bool looks = idx == 0 && signal_polling;
   bool got;
 
   park_init();
   GC_READY_SET(idx);
   oak_mutex_lock(&park_lock[idx]);
   if (ms < 0) {
-    while (!park_permit[idx])
-      oak_cond_wait(&park_cv[idx], &park_lock[idx]);
+    while (!park_permit[idx] && !(looks && signal_poll_flag))
+      if (looks)
+	oak_cond_timedwait_ms(&park_cv[idx], &park_lock[idx], SIGNAL_LOOK_MS);
+      else
+	oak_cond_wait(&park_cv[idx], &park_lock[idx]);
   } else if (!park_permit[idx]) {
     /* By the monotonic clock, and an hour at a time: the timed wait
        can return early, and some can't wait long. */
-    const gc_ns_t ns = 1000000, hour = 3600000, forever = (gc_ns_t)1 << 40;
+    const gc_ns_t ns = 1000000, forever = (gc_ns_t)1 << 40;
+    const gc_ns_t most = looks ? SIGNAL_LOOK_MS : 3600000;
     gc_ns_t t = gc_now();
     const gc_ns_t end = t + ((gc_ns_t)ms < forever ? (gc_ns_t)ms : forever) * ns;
 
     left = 0;
-    while (!park_permit[idx] && t < end) {
+    while (!park_permit[idx] && t < end && !(looks && signal_poll_flag)) {
       gc_ns_t some = (end - t + ns - 1) / ns;
 
       oak_cond_timedwait_ms(&park_cv[idx], &park_lock[idx],
-			    (long)(some < hour ? some : hour));
+			    (long)(some < most ? some : most));
       t = gc_now();
     }
     if (t < end)
@@ -504,6 +515,14 @@ oak_thread_park(long ms)
   oak_mutex_lock(&gc_lock);
   GC_READY_CLEAR(idx);
   oak_mutex_unlock(&gc_lock);
+  if (looks && signal_poll_flag) {
+    /* It is delivered at the next instruction: as if unparked, which
+       the program has to expect at any time.  Those who park with
+       alarms off turn them on again, but only after that, and it may
+       never return. */
+    register_array[idx]->timer_increment = 1;
+    got = got || ms < 0 || left > 0;
+  }
   return got ? left : -1;
 #else
   (void)ms;
@@ -532,20 +551,36 @@ oak_thread_unpark(int idx)
 }
 
 /* Sleep MS milliseconds, at a safepoint. */
-void
+long
 oak_thread_sleep_ms(long ms)
 {
+  bool looks = signal_polling;
+
 #ifdef THREADS
   int idx = *(int *)oak_tls_get(index_key);
 
+  looks = looks && idx == 0;
   GC_READY_SET(idx);
-  oak_sleep_ms(ms);
+#endif
+  if (!looks)
+    {
+      oak_sleep_ms(ms);
+      ms = 0;
+    }
+  else
+    while (ms > 0 && !signal_poll_flag)
+      {
+	long some = ms < SIGNAL_LOOK_MS ? ms : SIGNAL_LOOK_MS;
+
+	oak_sleep_ms(some);
+	ms -= some;
+      }
+#ifdef THREADS
   oak_mutex_lock(&gc_lock);
   GC_READY_CLEAR(idx);
   oak_mutex_unlock(&gc_lock);
-#else
-  oak_sleep_ms(ms);
 #endif
+  return ms > 0 ? ms : 0;
 }
 
 /* The OS threads running Oaklisp code: 1 without threads. */

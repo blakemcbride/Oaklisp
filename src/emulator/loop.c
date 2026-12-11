@@ -2383,9 +2383,12 @@ loop(ref_t initial_tos)
 		  x = PEEKVAL();
 		  CHECKTAG0(x, INT_TAG, 1);
 		  UNLOCALIZE_ALL();
-		  oak_thread_sleep_ms((long)REF_TO_INT(x));
-		  LOCALIZE_ALL();
-		  PEEKVAL() = e_t;
+		  {
+		    long left = oak_thread_sleep_ms((long)REF_TO_INT(x));
+
+		    LOCALIZE_ALL();
+		    PEEKVAL() = left > 0 ? INT_TO_REF(left) : e_t;
+		  }
 		  GOTO_TOP;
 
 		case 22:	/* is this escape object's catch running? */

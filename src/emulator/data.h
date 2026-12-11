@@ -155,7 +155,7 @@ extern unsigned oak_timer_counter, oak_timer_increment;
 extern int oak_live_thread_count(void);
 extern long oak_thread_park(long ms);
 extern int oak_thread_unpark(int idx);
-extern void oak_thread_sleep_ms(long ms);
+extern long oak_thread_sleep_ms(long ms);
 #define OAK_TIMER_LIMIT 1000
 extern bool gc_before_dump;
 

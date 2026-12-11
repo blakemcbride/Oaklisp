@@ -27,11 +27,14 @@
 
 #include <setjmp.h>
 #include <signal.h>
+#include <stdbool.h>
 
 void enable_signal_polling(void);
 void disable_signal_polling(void);
 void clear_signal(void);
 extern volatile sig_atomic_t signal_poll_flag;
+/* Whether SIGINT sets it. */
+extern bool signal_polling;
 
 /* Crash recovery from fatal signals (SIGSEGV, SIGBUS, SIGFPE).
    On Windows, SIGBUS does not exist; only SIGSEGV and SIGFPE

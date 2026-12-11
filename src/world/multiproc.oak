@@ -582,6 +582,7 @@
 	       (set! *idle-schedulers* (cons me *idle-schedulers*)))
 	     (release-mutex *scheduleQ-mutex*) ; nothing queued: none to wake
 	     (%thread-park %mutex-park-ms)
+	     (%disable-alarms)		; a ^C turned them on
 	     (acquire-mutex *scheduleQ-mutex*)
 	     (set! *idle-schedulers* (delq me *idle-schedulers*))
 	     (release-scheduler)
@@ -1049,7 +1050,12 @@
 ;;; what woke it has to be looked at, and the rest of MS waited out.
 (define (%thread-park ms) ((%stream-primitive 19) ms))
 (define (%thread-unpark index) ((%stream-primitive 20) index))
-(define (thread-sleep ms) ((%stream-primitive 21) ms))
+;;; Interrupted by a ^C, it has milliseconds left.
+(define (thread-sleep ms)
+  (let ((left ((%stream-primitive 21) ms)))
+    (if (fixnum? left)
+	(thread-sleep left)
+	left)))
 (define (thread-count) (%thread-count))
 
 (define-instance thread type

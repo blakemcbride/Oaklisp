@@ -645,9 +645,12 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
       if (!TAG_IS(sp[0], INT_TAG))
 	return 1;
       value_stack.sp = sp;
-      oak_thread_sleep_ms((long)REF_TO_INT(sp[0]));
-      sp = value_stack.sp;
-      sp[0] = e_t;
+      {
+	long left = oak_thread_sleep_ms((long)REF_TO_INT(sp[0]));
+
+	sp = value_stack.sp;
+	sp[0] = left > 0 ? INT_TO_REF(left) : e_t;
+      }
       break;
 
     case 22:
