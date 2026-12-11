@@ -115,15 +115,19 @@
 
 ;;; Usage: (rewind join-point new-%windings new-%wind-count)
 
+;;; An item goes on the winding stack only once its wind thunk is done,
+;;; as on a normal entry: an exit out of the thunk must not run the
+;;; matching unwind thunk.
+
 (labels ((rewind-aux
 	  (lambda (from-count to to-count)
 	    (unless (= from-count to-count)
 	      (rewind-aux from-count (cdr to) (- to-count 1))
-	      (set-current-windings! to to-count)
 	      (let ((item (car to)))
 ;		(set! fluid-binding-list (cddr item))
 		(set-current-fluid-bindings (cddr item))
-		((cadr item)))))))
+		((cadr item)))
+	      (set-current-windings! to to-count)))))
 
   (define (rewind from-count to to-count)
     (unless (= from-count to-count)
@@ -132,15 +136,24 @@
 
 ;;; Usage as above.
 
+;;; An item comes off the winding stack before its unwind thunk runs,
+;;; as on a normal exit: a thunk that itself exits, by a throw or an
+;;; error, unwinds through here again, and with its item still there
+;;; would be run again, and exit again, forever (LIB-13).
+
 (define (unwind from from-count to-count)
   (iterate aux ((w from)(c from-count))
-    (set-current-windings! w c)
-    (unless (= c to-count)
-      (let ((item (car w)))
-;	(set! fluid-binding-list (cddr item))
-	(set-current-fluid-bindings (cddr item))
-	((car item)))
-      (aux (cdr w)(- c 1)))))
+    (cond ((= c to-count)
+	   (set-current-windings! w c))
+	  (else
+	   (let ((item (car w))
+		 (w (cdr w))
+		 (c (- c 1)))
+	     (set-current-windings! w c)
+;	     (set! fluid-binding-list (cddr item))
+	     (set-current-fluid-bindings (cddr item))
+	     ((car item))
+	     (aux w c))))))
 
 ;;; The standard interface to this facility:
 

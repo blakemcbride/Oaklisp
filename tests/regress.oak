@@ -383,3 +383,64 @@
 			 '(1 2) "ab")
 	       acc))
        '(#(11 22) (11 22) ((2 . #\b) (1 . #\a))))
+
+;;; LIB-13: a cleanup that itself exits, by an error or a throw, is run
+;;; once, and the cleanups outside it still run.  It ran again for each
+;;; of its own exits, forever; here it stops exiting after a while.
+(define rg-cleanups '())
+(define (rg-clean x exit)
+  (set! rg-cleanups (cons x rg-cleanups))
+  (when (< (length rg-cleanups) 10) (exit)))
+(define (rg-cleaned thunk)
+  (set! rg-cleanups '())
+  (let ((v (thunk)))
+    (list v (reverse rg-cleanups))))
+(define (rg-stay) #f)
+(check "LIB-13 an error in a cleanup"
+       (rg-cleaned
+	(lambda ()
+	  (catch-errors (general-error (lambda (e) 'handled))
+	    (wind-protect #f
+	      (wind-protect #f
+		(error "body~%")
+		(rg-clean 'inner (lambda () (error "cleanup~%"))))
+	      (rg-clean 'outer rg-stay)))))
+       '(handled (inner outer)))
+(check "LIB-13 a throw in a cleanup"
+       (rg-cleaned
+	(lambda ()
+	  (catch a
+	    (list 'b
+		  (catch b
+		    (wind-protect #f
+		      (wind-protect #f
+			(a 1)
+			(rg-clean 'inner (lambda () (b 2))))
+		      (rg-clean 'outer rg-stay)))))))
+       '((b 2) (inner outer)))
+(check "LIB-13 a continuation's cleanup throwing"
+       (rg-cleaned
+	(lambda ()
+	  (catch b
+	    (call/cc (lambda (k)
+		       (wind-protect #f
+			 (k 1)
+			 (rg-clean 'inner (lambda () (b 2)))))))))
+       '(2 (inner)))
+;;; The mirror: an exit out of the entry thunk of a WIND-PROTECT that a
+;;; continuation is re-entering doesn't run its cleanup.  (Alarms off:
+;;; preempted on its way, a re-entry is lost, which is TH-20.)
+(%disable-alarms)
+(check "LIB-13 a throw on re-entry"
+       (rg-cleaned
+	(lambda ()
+	  (let ((k #f) (entries 0))
+	    (catch out
+	      (wind-protect
+	       (block (set! entries (+ entries 1))
+		      (when (= entries 2) (out 'out)))
+	       (call/cc (lambda (c) (set! k c)))
+	       (rg-clean 'cleanup rg-stay))
+	      (if (= entries 1) (k 1) 'twice)))))
+       '(out (cleanup)))
+(%enable-alarms)
