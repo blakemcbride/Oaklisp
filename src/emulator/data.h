@@ -402,6 +402,7 @@ if ((highcrap != 0x0) && (highcrap != 0x7)) {code;} }
 /* ESCAPE-OBJECT */
 #define ESCAPE_OBJECT_VAL_OFF	1
 #define ESCAPE_OBJECT_CXT_OFF	2
+#define ESCAPE_OBJECT_MARK_OFF	3
 
 /* Continuation Objects */
 #define CONTINUATION_VAL_SEGS	1

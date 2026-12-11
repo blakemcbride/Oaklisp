@@ -447,6 +447,8 @@
 		  (nlambda (n) (oak-host-error "OBJECT-UNHASH not supported")))
   (native-locked! '%THROW *operation* (nlambda (tag val) (oak-throw tag val)))
   (native-locked! '%FILLTAG *operation* (nlambda (e) (oak-filltag e)))
+  ;; catch.oak: a throw to a catch that has ended is Guile's to refuse.
+  (native-locked! '%ESCAPE-LIVE? *operation* (nlambda (e) #t))
   (native-locked! '%RETURN *operation* (nlambda () '()))
   (native-locked! 'LISTIFY-ARGS *operation* (nlambda (op . rest) (oak-call op rest)))
   (native-locked! 'BACKWARDS-LISTIFY-ARGS *operation*

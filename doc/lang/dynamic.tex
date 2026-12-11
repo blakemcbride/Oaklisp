@@ -66,7 +66,8 @@ that \df{call-with-current-continuation} is excessively verbose.}
 may be called from anywhere within \emph{body}'s dynamic extent. If
 \emph{variable} is not called, \df{catch} yields the value of
 \emph{body}.  This is implemented in such a way that \emph{body} is called
-tail recursively.}
+tail recursively.  Calling \emph{variable} once \emph{body} has been
+left, or from another process, is an error.}
 
 \sform{native-catch}{variable \dt body}
 \doc{\emph{variable} is lexically bound to an escape tag that
@@ -79,7 +80,9 @@ called tail recursively.}
 \doc{Causes execution to resume at the point specified by \emph{tag}.
 This point is always a \df{native-catch} expression, which immediately
 yields \emph{value}.  Cleanup actions specified with \df{wind-protect}
-are performed while the stack is being unwound.}
+are performed while the stack is being unwound.  It is an error, and
+nothing is unwound, if the body of the \df{native-catch} has been left,
+or if \emph{tag} is another process's.}
 
 \sform{wind-protect}{before form after}
 \doc{\macdef{} {(dynamic-wind (lambda () \emph{before}) (lambda ()

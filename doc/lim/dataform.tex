@@ -351,8 +351,15 @@ is valid only within the dynamic extent of the \df{catch}.
 The implementation of catch tags is very simple: they contain heights
 for the value and context stacks.  When a catch tag is thrown to, the
 value and context stacks are chopped off to the appropriate heights.
-The slot \df{saved-wind-count} is used for unwind protection and
-\df{saved-fluid-binding-list} is used for fluid variables.  Details
+The slot \df{mark} is a method made for this \df{catch} alone, whose
+code is a single \df{return} instruction.  The \df{filltag}
+instruction, which fills in the stack heights, pushes a context frame
+that returns to it, and the \df{catch} returns through that frame: so
+the tag is valid just as long as the frame is there, which \df{throw}
+checks.  (A \df{catch} in tail position of another shares its frame
+and its mark, since they end together.)  The slot \df{saved-state}
+holds the wind count, used for unwind protection, the fluid binding
+list, and the process.  Details
 are given in Sections~\ref{sec:oakcatch} and~\ref{sec:oakwind}.
 
 \begin{center}
@@ -360,8 +367,8 @@ are given in Sections~\ref{sec:oakcatch} and~\ref{sec:oakwind}.
 \emph{type:} escape-object \\\hline
 \emph{value stack height:} 25 \\\hline
 \emph{context stack height:} 19 \\\hline
-\emph{saved wind count:} 3 \\\hline
-\emph{saved fluid binding list:} \tt ((print-length . \#f) \ldots)\\\hline
+\emph{mark:} method \\\hline
+\emph{saved state:} \tt (3 ((print-length . \#f) \ldots) . process)\\\hline
 \end{tabular}
 \end{center}
 
@@ -372,10 +379,8 @@ In the other variant, the escape object is not called but rather
 thrown to using the \df{throw} operation, as in \texttt{(native-catch a
 (+ (throw a 'done) 12))}.  Although the latter construct is slightly
 faster, the real motivation for its inclusion is to remind the user
-that the the escape object being thrown to is not first class.  In
-order to ensure that an escape object is not used outside of the
-extent of its dynamic validity, references to them should not be
-retained beyond the appropriate dynamic context.
+that the escape object being thrown to is not first class: a throw to
+one outside of the extent of its dynamic validity is an error.
 
 \subsection{Types}
 

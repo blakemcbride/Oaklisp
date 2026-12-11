@@ -81,6 +81,8 @@ extern void oak_rt_load_length(ref_t * sp);
 /* -1 when done; otherwise the trap's argument count. */
 extern int oak_rt_stream_primitive(unsigned n, ref_t ** spp);
 
+extern void oak_rt_filltag(int n);	/* synchronized */
+extern bool oak_catch_live(ref_t x);	/* synchronized */
 extern bool oak_rt_throw(void);	/* 2; synchronized, sets registers */
 extern void oak_rt_fill_continuation(void);	/* synchronized */
 extern bool oak_rt_continue(void);	/* 2; synchronized, sets registers */

@@ -343,7 +343,9 @@ with the appropriate information, copying sections of the stack into
 the heap where necessary, and returns its argument.}
 
 \op{\%filltag}{empty-catch-tag}
-\doc{Fills in \emph{empty-catch-tag} with the current stack heights.}
+\doc{Fills in \emph{empty-catch-tag} with the current stack heights,
+and pushes the context frame that the \df{catch} returns through
+(Section~\ref{sec:ctagform}).}
 
 \op{\%crunch}{data tag}
 \doc{Returns a reference with the data portion \emph{data} and a tag

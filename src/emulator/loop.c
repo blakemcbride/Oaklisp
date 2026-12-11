@@ -2387,6 +2387,11 @@ loop(ref_t initial_tos)
 		  PEEKVAL() = e_t;
 		  GOTO_TOP;
 
+		case 22:	/* is this escape object's catch running? */
+		  UNLOCALIZE_ALL();
+		  PEEKVAL() = BOOL_TO_REF(oak_catch_live(PEEKVAL()));
+		  GOTO_TOP;
+
 		default:
 		  printf("\nError (vm interpreter): "
 			 "bad stream primitive %d.\n",
@@ -2401,10 +2406,9 @@ loop(ref_t initial_tos)
 	      /* This implements CATCH/THROW */
 	      x = PEEKVAL();
 	      CHECKTAG0(x, PTR_TAG, 1);
-	      REF_SLOT(x, ESCAPE_OBJECT_VAL_OFF)
-		= INT_TO_REF(VALUE_STACK_HEIGHT() - arg_field);
-	      REF_SLOT(x, ESCAPE_OBJECT_CXT_OFF)
-		= INT_TO_REF(CONTEXT_STACK_HEIGHT());
+	      UNLOCALIZE_ALL();
+	      oak_rt_filltag(arg_field);
+	      LOCALIZE_ALL();
 	      GOTO_TOP;
 
 	    case 33:		/* ^SUPER-CXT, ^SUPER-CXT-BR distance */

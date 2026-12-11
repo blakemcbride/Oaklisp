@@ -649,6 +649,11 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
       sp[0] = e_t;
       break;
 
+    case 22:
+      value_stack.sp = sp;
+      sp[0] = BOOL_TO_REF(oak_catch_live(sp[0]));
+      break;
+
     default:
       fprintf(stderr, "\nError (native code): bad stream primitive %u.\n", n);
       maybe_dump_world(333);
@@ -656,6 +661,108 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
     }
   *spp = sp;
   return -1;
+}
+
+/* Catches.  A catch ends when the context frame it returns through is
+   popped, however that comes about; there is no code to run then, as a
+   catch's body is called tail recursively.  So the catch pushes a frame
+   of its own to return through, which stays on the context stack
+   exactly as long as the catch is running.  It returns to a method made
+   for this catch alone, the mark, whose code is a single RETURN; no
+   other frame ever names that method, and so the escape object, which
+   does, is live if the frame at its context height does too
+   (oak_catch_live: THROW, catch.oak, asks before it unwinds anything).
+   A catch in tail position of another, whose frame is on top, shares
+   that one and its mark: both end there, and a loop through catches in
+   tail position runs in constant space. */
+
+/* The word of the context stack at height H, the bottom one's being
+   1; 0 if there is none. */
+static ref_t
+context_word(long h)
+{
+  long base = context_stack.pushed_count;
+  ref_t seg;
+
+  if (h < 1 || h > cxt_height())
+    return INT_TO_REF(0);
+  if (h > base)
+    return context_stack.bp[h - 1 - base];
+  for (seg = context_stack.segment; seg != e_nil;)
+    {
+      segment_t *s = (segment_t *) REF_TO_PTR(seg);
+
+      base -= REF_TO_INT(s->length_field) - SEGMENT_HEADER_LENGTH;
+      if (h > base)
+	return s->data[h - 1 - base];
+      seg = s->previous_segment;
+    }
+  return INT_TO_REF(0);
+}
+
+static inline bool
+is_method(ref_t m)
+{
+  return TAG_IS(m, PTR_TAG) && REF_SLOT(m, 0) == e_method_type;
+}
+
+/* FILLTAG N, of the escape object on top of the stack, a pointer.  One
+   whose mark is not a method was made by code compiled before there
+   were marks, and gets none. */
+void
+oak_rt_filltag(int n)
+{
+  ref_t x = value_stack.sp[0];
+  ref_t mark = REF_SLOT(x, ESCAPE_OBJECT_MARK_OFF);
+
+  if (is_method(mark))
+    {
+      ref_t top = context_word(cxt_height() - 1);
+      ref_t code = REF_SLOT(mark, METHOD_CODE_OFF);
+
+      if (is_method(top) && REF_SLOT(top, METHOD_CODE_OFF) == code)
+	SATB_STORE(&REF_SLOT(x, ESCAPE_OBJECT_MARK_OFF), top);
+      else
+	{
+	  ref_t *c;
+
+	  if (context_stack.sp + CONTEXT_FRAME_SIZE
+	      >= context_stack.bp + context_stack.size)
+	    {
+	      stack_flush(&context_stack, context_stack.filltarget);
+	      x = value_stack.sp[0];
+	      mark = REF_SLOT(x, ESCAPE_OBJECT_MARK_OFF);
+	      code = REF_SLOT(mark, METHOD_CODE_OFF);
+	    }
+	  c = context_stack.sp;
+	  c[1] = INT_TO_REF((uintptr_t)CODE_SEG_FIRST_INSTR(code)
+			    - (uintptr_t)code);
+	  c[2] = mark;
+	  c[3] = PTR_TO_LOC(e_bp);
+	  context_stack.sp = c + CONTEXT_FRAME_SIZE;
+	}
+    }
+  SATB_STORE(&REF_SLOT(x, ESCAPE_OBJECT_VAL_OFF),
+	     INT_TO_REF(val_height() - n));
+  SATB_STORE(&REF_SLOT(x, ESCAPE_OBJECT_CXT_OFF),
+	     INT_TO_REF(cxt_height()));
+}
+
+/* Is the catch of the escape object X, which has a mark, still
+   running? */
+bool
+oak_catch_live(ref_t x)
+{
+  ref_t v, c;
+
+  if (!TAG_IS(x, PTR_TAG))
+    return false;
+  v = REF_SLOT(x, ESCAPE_OBJECT_VAL_OFF);
+  c = REF_SLOT(x, ESCAPE_OBJECT_CXT_OFF);
+  return TAG_IS(v, INT_TAG) && TAG_IS(c, INT_TAG)
+    && REF_TO_INT(v) >= 0 && REF_TO_INT(v) <= val_height()
+    && context_word(REF_TO_INT(c) - 1)
+       == REF_SLOT(x, ESCAPE_OBJECT_MARK_OFF);
 }
 
 bool
@@ -1171,6 +1278,7 @@ run_loop(oak_native_fn fn, unsigned k)
 	  continue;
 	}
 
+    resume:
       /* OAK_NATIVE_CONTINUE: run from e_pc, which must sit on a
 	 NATIVE instruction of a native code vector. */
       if (run_pending())
@@ -1197,6 +1305,12 @@ run_loop(oak_native_fn fn, unsigned k)
 	    k = (op << 8) | (i >> 8);
 	    e_pc += 1;
 	    continue;
+	  }
+	if (i == ON_RETURN_INSTR)
+	  {
+	    /* A catch's own frame (oak_rt_filltag): return through. */
+	    oak_native_pop_context();
+	    goto resume;
 	  }
       }
 

@@ -172,6 +172,9 @@ typedef struct {
 /* NATIVE k is opcode 35 + k / 256 with argument k % 256. */
 #define ON_NATIVE_OPCODE 35
 #define ON_NATIVE_OPCODES 8
+/* The RETURN instruction: all the code of the frame a catch returns
+   through (oak_rt_filltag). */
+#define ON_RETURN_INSTR (24 << 8)
 
 extern volatile sig_atomic_t signal_poll_flag;
 
@@ -455,6 +458,14 @@ oak_native_direct_return(unsigned *k)
   unsigned op = ((i >> 2) & 0x3F) - ON_NATIVE_OPCODE;
   oak_native_fn fn;
 
+  if (OAK_UNLIKELY(op >= ON_NATIVE_OPCODES))
+    {
+      if (i != ON_RETURN_INSTR)
+	return NULL;
+      oak_native_pop_context();
+      i = *e_pc;
+      op = ((i >> 2) & 0x3F) - ON_NATIVE_OPCODE;
+    }
   if (ON_PENDING() || op >= ON_NATIVE_OPCODES
       || (fn = oak_native_known(e_code_segment)) == NULL)
     return NULL;

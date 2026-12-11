@@ -637,10 +637,10 @@
     (set! *pending-catch-tag* #f)
     (unless tag (oak-host-error "%FILLTAG without a pending %CATCH"))
     (set-oak-obj-aux! escape-object (cons tag (oak-fluid-bindings)))
-    ;; What NATIVE-CATCH stores after the filltag; done here so the
-    ;; bootstrap NATIVE-CATCH agrees with the real one.
+    ;; What THROW takes in an escape object without a mark, such as the
+    ;; bootstrap NATIVE-CATCH makes (catch.oak).
     (let ((v (oak-obj-v escape-object)))
-      (when (> (vector-length v) 4)
+      (when (and (> (vector-length v) 4) (null? (vector-ref v 3)))
 	(vector-set! v 3 (if *wind-count-cell* (variable-ref *wind-count-cell*) 0))
 	;; (fluid-bindings . process); 0: no process in the host.
 	(vector-set! v 4 (cons (oak-fluid-bindings) 0))))

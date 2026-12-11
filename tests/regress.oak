@@ -299,6 +299,56 @@
 		  (format #f "~A" car)))
        #t)
 
+;;; IN-10: a throw to a catch that has ended is an error.  Unless the
+;;; recorded stack heights were more than the stacks', it cut the stacks
+;;; back to them, and went on wherever that was.
+(define (rg-dead-catch) (catch k k))
+(define (rg-dead-tag) (native-catch k k))
+(define (rg-throw-deep n k)
+  (if (zero? n) (k 'thrown) (car (list (rg-throw-deep (- n 1) k)))))
+(check "IN-10 a catch that has ended"
+       (rg-caught (lambda () ((rg-dead-catch) 1)))
+       'caught)
+(check "IN-10 a native-catch that has ended"
+       (rg-caught (lambda () (throw (rg-dead-tag) 1)))
+       'caught)
+(check "IN-10 a dead catch from deeper"
+       (rg-caught (lambda () (rg-throw-deep 20 (rg-dead-catch))))
+       'caught)
+(check "IN-10 a dead catch in a live one"
+       (rg-caught (lambda ()
+		    (let ((k (rg-dead-catch)))
+		      (list (catch j (k 1))))))
+       'caught)
+(check "IN-10 nothing is unwound"
+       (let ((k (rg-dead-catch)) (trace '()))
+	 (catch-errors (general-error (lambda (e) (cons 'caught trace)))
+	   (wind-protect () (k 1) (set! trace (cons 'left trace)))))
+       '(caught left))
+;; Catches in tail position of one another end together.
+(define (rg-nest n k)
+  (if (zero? n) (k 'out) (catch j (rg-nest (- n 1) (or k j)))))
+(check "IN-10 catches in tail position" (rg-nest 50 #f) 'out)
+(define (rg-catch-loop n)
+  (if (zero? n) 'done (catch k (rg-catch-loop (- n 1)))))
+(check "IN-10 a loop through catches" (rg-catch-loop 200000) 'done)
+(check "IN-10 the outer of two" (catch a (list (catch b (a 2)))) 2)
+(check "IN-10 the inner of two" (catch a (list (catch b (b 2)))) '(2))
+(check "IN-10 a throw far up" (catch k (rg-throw-deep 20000 k)) 'thrown)
+;; A catch ends, and runs again when a continuation goes back into it.
+(check "IN-10 a catch re-entered"
+       (let* ((c #f) (n 0) (later #f)
+	      (v (list 'catch
+		       (catch k
+			 (call/cc (lambda (x) (set! c x)))
+			 (set! n (+ n 1))
+			 (set! later k)
+			 (k n)))))
+	 (if (< n 3)
+	     (c #f)
+	     (list v (rg-caught (lambda () (later 4))))))
+       '((catch 3) caught))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

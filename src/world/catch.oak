@@ -24,8 +24,8 @@
   type '(value-stack-offset		;These stack offsets are manipulated
 	 context-stack-offset		; only by the micro-engine.
 
-	 saved-wind-count
-	 saved-fluid-binding-list)
+	 mark
+	 saved-state)
   (list object))
 
 (%your-top-wired escape-object)
@@ -34,35 +34,70 @@
 
 
 
-;;; The fourth slot holds (fluid-bindings . process) of the catch.  A
-;;; throw from another process is an error in that process, before
-;;; anything has been unwound (TH-14): the stack heights of the escape
-;;; object are heights of the catcher's stack, perhaps another OS
+;;; The third slot, the MARK, is a method made for the catch alone.  The
+;;; FILLTAG instruction has the catch return through a context frame of
+;;; its own, to that method, whose code is one RETURN: the catch is
+;;; running just as long as that frame is on the stack, and a throw to
+;;; it is an error when it isn't there (IN-10: the stacks were cut back
+;;; to heights that meant something else by then).  A catch in tail
+;;; position of another takes that one's mark, as they end together.
+
+(define %catch-return
+  (let ((code (make %code-vector 1)))
+    (set! ((%slot 2) code) '())
+    (set! ((%slot 3) code) (%pack-instructions '(#x1800)))	;(RETURN)
+    code))
+
+;;; The fourth slot holds (wind-count fluid-bindings . process) of the
+;;; catch.  A throw from another process is an error in that process,
+;;; before anything has been unwound (TH-14): the stack heights of the
+;;; escape object are heights of the catcher's stack, perhaps another OS
 ;;; thread's; and the catcher is not gone but queued somewhere, to go
-;;; on from there besides.  (The slot is a pair rather than a new slot
+;;; on from there besides.  (The slot is a list rather than more slots
 ;;; because %ESCAPE-OBJECT-LENGTH is a frozen constant, inlined by the
 ;;; compiling world: the object cannot grow in a bootstrap.)
 
+(define (%new-escape)
+  (let ((mark (%allocate %method 3)))
+    (set! ((%slot 1) mark) %catch-return)
+    (set! ((%slot 2) mark) %empty-environment)
+    (let ((escape (%allocate escape-object %escape-object-length)))
+      (set! ((%slot 3) escape) mark)
+      (set! ((%slot 4) escape)
+	    (cons (current-wind-count)
+		  (cons (get-current-fluid-bindings) (%load-process))))
+      escape)))
+
+(define-instance %escape-live? operation)
+
+(add-method (%escape-live? (escape-object) self)
+  ((%stream-primitive 22) self))
+
+;;; NATIVE-CATCH is a macro, so in a bootstrap pass whose compiling world
+;;; has an older one, every other file's catches have no mark, but the
+;;; wind count there, and in the fourth slot (fluid-bindings . process),
+;;; or, older still, the fluid bindings alone, whose cdr is a list or
+;;; nil, never a process or 0.  All are made by CONS, so the type tests
+;;; are exact rather than calls of PAIR?.
+
 (define throw
-  (add-method ((make operation)
-	       (escape-object saved-wind-count saved-fluid-binding-list)
-	       tag value)
-    (let* ((saved saved-fluid-binding-list)
-	   ;; NATIVE-CATCH is a macro, so in a bootstrap pass whose
-	   ;; compiling world has the older one, every other file's
-	   ;; catches store the bindings list alone; its cdr is a list
-	   ;; or nil, never a process or 0.  Both are made by CONS, so
-	   ;; the type tests are exact rather than calls of PAIR?.
-	   (new? (and (eq? (get-type saved) cons-pair)
-		      (not (null? (cdr saved)))
-		      (not (eq? (get-type (cdr saved)) cons-pair))))
-	   (bindings (if new? (car saved) saved))
-	   (saved-process (if new? (cdr saved) 0))
+  (add-method ((make operation) (escape-object mark saved-state) tag value)
+    (let* ((marked? (eq? (get-type mark) %method))
+	   (saved-wind-count (if marked? (car saved-state) mark))
+	   (saved (if marked? (cdr saved-state) saved-state))
+	   (process? (or marked?
+			 (and (eq? (get-type saved) cons-pair)
+			      (not (null? (cdr saved)))
+			      (not (eq? (get-type (cdr saved)) cons-pair)))))
+	   (bindings (if process? (car saved) saved))
+	   (saved-process (if process? (cdr saved) 0))
 	   (here (%load-process)))
       (cond ((not (or (eq? here saved-process)
 		      (eq? here 0)
 		      (eq? saved-process 0)))
 	     (%foreign-throw))
+	    ((and marked? (not (%escape-live? tag)))
+	     (error "A throw to a catch that has ended.~%"))
 	    (else
 	     ;; No windings above the catch is the common case, and
 	     ;; UNWIND would only store them back as they are.
@@ -105,10 +140,7 @@
 
 (define-syntax (native-catch var . body)
   `(%catch
-    (let ((,var (%filltag
-		 (%allocate escape-object %escape-object-length))))
-      (set! ((%slot 3) ,var) (current-wind-count))
-      (set! ((%slot 4) ,var) (cons (get-current-fluid-bindings) (%load-process)))
+    (let ((,var (%filltag (%new-escape))))
       ,@body)))
 
 (define-syntax (catch v . body)

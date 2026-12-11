@@ -72,7 +72,7 @@
     (threads-enabled? . 23) (thread-index . 24) (thread-count . 25)))
 
 (define native-stream-primitive-arity
-  '(0 0 0 2 2 2 1 1 2 1 1 1 2 2 4 2 4 1 4 1 1 1))
+  '(0 0 0 2 2 2 1 1 2 1 1 1 2 2 4 2 4 1 4 1 1 1 1))
 
 ;;; The most resume points a function can have, and the NATIVE
 ;;; instruction for one: the argument is a byte, and eight opcodes
@@ -1877,7 +1877,7 @@
 	       (atrap-resume 30 (cadr instr) 1))
 	      ((filltag)
 	       (emit "x = sp[0];")
-	       (emit (format #f "if (TAG_IS(x, PTR_TAG)) { ON_STORE(&REF_SLOT(x, ESCAPE_OBJECT_VAL_OFF), INT_TO_REF((sp - value_stack.bp + 1) + value_stack.pushed_count - ~D)); ON_STORE(&REF_SLOT(x, ESCAPE_OBJECT_CXT_OFF), INT_TO_REF((context_stack.sp - context_stack.bp + 1) + context_stack.pushed_count)); }"
+	       (emit (format #f "if (TAG_IS(x, PTR_TAG)) { ON_SYNC; oak_rt_filltag(~D); sp = value_stack.sp; }"
 			     (cadr instr)))
 	       (atrap-resume 32 (cadr instr) 1))
 	      ((throw)

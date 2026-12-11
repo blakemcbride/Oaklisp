@@ -242,11 +242,11 @@ multiproc.oa: $(if $(filter world,$(OAK_COMPILE)),old/multi-em.oa old/multi-off.
 # multi-off.oak, so that goes in first.)
 file-io.oa: OAKEXTRALOAD = --load old/multi-off --load old/streams
 file-io.oa: $(if $(filter world,$(OAK_COMPILE)),old/multi-off.oa old/streams.oa)
-# Likewise native-compiler.oak, number 16; load-file.oak and warm.oak
+# Likewise native-compiler.oak, number 16, and catch.oak, 22; load-file.oak and warm.oak
 # use %EMBEDDED-PROGRAM-CHAR from subprimitive.oak, so an older world
 # needs the fresh subprimitive.oa to open code it the same way.
-native-compiler.oa: OAKEXTRALOAD = --load old/multi-off --load old/streams
-native-compiler.oa: $(if $(filter world,$(OAK_COMPILE)),old/multi-off.oa old/streams.oa)
+native-compiler.oa catch.oa: OAKEXTRALOAD = --load old/multi-off --load old/streams
+native-compiler.oa catch.oa: $(if $(filter world,$(OAK_COMPILE)),old/multi-off.oa old/streams.oa)
 load-file.oa: OAKEXTRALOAD = --load old/subprimitive --load old/multi-off --load old/streams
 load-file.oa: $(if $(filter world,$(OAK_COMPILE)),old/subprimitive.oa old/multi-off.oa old/streams.oa)
 warm.oa fasl.oa: OAKEXTRALOAD = --load old/subprimitive
