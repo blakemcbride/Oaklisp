@@ -195,7 +195,7 @@ Quoting stops evaluation, so
     (quote (abc def ghi))
 \end{verbatim}
 
-would not attempt to evaluate \emph{abc}, \emph{def}, or \emph{ghi}.  The ``{\ttfamily \textquotesingle{}}'' symbol acts as a shorthand for \emph{quote}, so the following is equivelent to the previous statement.
+would not attempt to evaluate \emph{abc}, \emph{def}, or \emph{ghi}.  The ``{\ttfamily \textquotesingle{}}'' symbol acts as a shorthand for \emph{quote}, so the following is equivalent to the previous statement.
 
 \hspace*{.3in}{\ttfamily \textquotesingle{}}\verb+(abc def ghi)+
 
@@ -235,8 +235,8 @@ equal? & structurally similar objects \\
 \hbox{\begin{tabular}{|l|l|l|l|}\hline
 function & Returns & Example & Comment \\\hline
 not & nil or \#T & (not exp) & Logical inverse \\
-and & last exp or nil & (and exp1 exp2 ...) & Stops evalution on first null expression \\
-or  & first non-nil exp & (or exp1 exp2 ...)  & Stops evalution on first non-null expression \\
+and & last exp or nil & (and exp1 exp2 ...) & Stops evaluation on first null expression \\
+or  & first non-nil exp & (or exp1 exp2 ...)  & Stops evaluation on first non-null expression \\
 \hline
 \end{tabular}}
 
@@ -290,7 +290,7 @@ is the same as
 \parbox[t]{3.4in}{
 (let* (vars)  exp1 exp2 ...)
 }\parbox[t]{3.5in}{
- \emph{LET*:}\ \ Sames as \emph{LET} except the variables are assigned sequentially.  Previously defined variables may be used in subsequent variable initializations.
+ \emph{LET*:}\ \ Same as \emph{LET} except the variables are assigned sequentially.  Previously defined variables may be used in subsequent variable initializations.
 }
 
 
@@ -355,7 +355,7 @@ and all other values are treated as \emph{true} conditions.
 \hspace*{2em}    ...\\
 \hspace*{2em}    (else exp1 exp2 ...))
 }\parbox[t]{3.5in}{
- \emph{COND:}\ \ Evalute each \emph{testN} until one is \emph{true}.
+ \emph{COND:}\ \ Evaluate each \emph{testN} until one is \emph{true}.
  If a \emph{true} test is found, its expressions are evaluated and the
  result of the last one is returned.  The \emph{else} test is always \emph{true}.
 }
@@ -593,7 +593,7 @@ In classical object-oriented terminology, the following terms apply:
 
 \hbox{\begin{tabular}{|l|l|}\hline
 Name & Description \\\hline
-Class & describes the structure and functionality associaed with instances of it \\
+Class & describes the structure and functionality associated with instances of it \\
 & (e.g.\ instance variables and instance methods) \\
 Meta Class & describes the structure and functionality of the class object \\
 & (e.g.\ class variables and class methods) \\
@@ -726,7 +726,7 @@ Format:
 \begin{alltt}
    (add-method (initialize  (<type name>  <instance variables being accessed>)
                             self  <argument list>)
-                     <initilization code>
+                     <initialization code>
                      ...
                      self)
 \end{alltt}
