@@ -75,7 +75,7 @@ for i in 1 2 3; do
     *) echo "$out"; fail "the world dumped with threads running is wrong";;
   esac
 done
-rm -f dump-threads.bin
+rm -f dump-threads.oak dump-threads.out dump-threads.bin
 echo "dumps with threads running pass"
 
 # A throw out of a future's body, with a scheduler thread to compute it:
@@ -103,6 +103,7 @@ for i in 1 2 3; do
   test $rc = 0 && grep -q '^50 of 50 throws' throws.out \
     || { tail -5 throws.out; fail "throws out of futures: exit $rc"; }
 done
+rm -f throws.oak throws.out
 echo "throws out of futures pass"
 
 # A thread blocked reading, opening a FIFO or writing to a full pipe is
