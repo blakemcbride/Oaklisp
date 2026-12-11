@@ -93,7 +93,7 @@
 	 (if (zero? depth)
 	     ;; (a . ,@b): not a splice, left as it reads.
 	     (backquote-cons x 0)
-	     (begin (backquote-check x)
+	     (block (backquote-check x)
 		    (backquote-keyword x (- depth 1)))))
 	((and (zero? depth) (pair? (car x)) (eq? (caar x) *comma-atsign*))
 	 ;; (,@mumble ...)

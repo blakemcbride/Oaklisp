@@ -444,3 +444,18 @@
 	      (if (= entries 1) (k 1) 'twice)))))
        '(out (cleanup)))
 (%enable-alarms)
+
+;;; BC-12: an unquote-splicing inside a nested quasiquote is kept, what
+;;; is in it at a level less; one at the outer level is spliced.
+(check "BC-12 nested unquote-splicing"
+       (let ((l '(1 2)))
+	 (list `(a `(b ,@(c)))
+	       `(a `(b ,@(c ,@l)))
+	       `(a `(b ,(c ,@l) ,@(d ,(car l))))
+	       `(a `(b ,@,l))
+	       `#(a `(b ,@(c ,(cadr l))))))
+       '((a (quasiquote (b (unquote-splicing (c)))))
+	 (a (quasiquote (b (unquote-splicing (c 1 2)))))
+	 (a (quasiquote (b (unquote (c 1 2)) (unquote-splicing (d 1)))))
+	 (a (quasiquote (b (unquote-splicing (1 2)))))
+	 #(a (quasiquote (b (unquote-splicing (c 2)))))))
