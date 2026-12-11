@@ -19,7 +19,8 @@
 ;; regression tests start here...
 
 (process-id (current-process))
-(%make-heavyweight-thread start-busy-work)
+(let ((p (make process)))
+  (%make-heavyweight-thread (lambda () (start-busy-work p))))
 
 (define x (make mutex))
 (acquire-mutex x)

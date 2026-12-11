@@ -309,6 +309,17 @@
 		 (%mutex-owner m))))
        '(#t #t #t #f))
 
+;;; TH-10: a thread's fluid bindings are its creator's as it is made,
+;;; not as it starts, by when the creator has usually left its BIND.
+(check "TH-10: a thread made inside a bind"
+       (let loop ((i 0) (wrong 0))
+	 (if (= i 200)
+	     wrong
+	     (let ((t (bind ((#*print-radix 7))
+			(make-thread (lambda () #*print-radix)))))
+	       (loop (+ i 1) (if (= (thread-join t) 7) wrong (+ wrong 1))))))
+       0)
+
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))
 (load (append (file-base (#^string (fluid oaklisp-examples))) "producer-consumer"))

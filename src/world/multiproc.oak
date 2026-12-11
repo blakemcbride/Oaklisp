@@ -678,15 +678,16 @@
     (loop)))
 
 
-;;; What a new heavyweight thread runs: (%make-heavyweight-thread
-;;; start-busy-work), from SPAWN-HEAVYWEIGHT-THREADS.  The thread
-;;; starts with its parent's process in its process register; it gets
-;;; one of its own (with the parent's fluid bindings) before it does
-;;; anything that could be taken as the parent's doing, mutexes being
-;;; held by processes.
+;;; What a new heavyweight thread runs, from
+;;; SPAWN-HEAVYWEIGHT-THREADS.  The thread starts with its parent's
+;;; process in its process register; it takes one of its own before it
+;;; does anything that could be taken as the parent's doing, mutexes
+;;; being held by processes.  The parent makes that: a process copies
+;;; the fluid bindings and the windings of the one that makes it, and
+;;; made here, the parent has gone on to others by then (TH-10).
 
-(define (start-busy-work)
-  (%store-process (make process))
+(define (start-busy-work process)
+  (%store-process process)
   (%thread-register (make thread 'scheduler))
   (busy-work))
 
@@ -777,7 +778,8 @@
   (when (> heavyweight-thread-count 1)
     (format t "Spawning ~s pthreads.~%" heavyweight-thread-count)
     (dotimes (i (- heavyweight-thread-count 1))
-       (unless (%make-heavyweight-thread start-busy-work)
+       (unless (let ((p (make process)))
+		 (%make-heavyweight-thread (lambda () (start-busy-work p))))
 	  (format t "Could not start heavyweight thread ~s.~%" (+ i 1))))))
 
 ;;; semaphore.oak
@@ -1064,10 +1066,11 @@
     (report c s)
     (#^string s)))
 
-;;; What the new OS thread runs.
+;;; What the new OS thread runs, as PROCESS, which its creator made
+;;; (see START-BUSY-WORK).
 (add-method (%thread-run (thread name state value index lock waiters)
-		    self thunk)
-  (%store-process (make pinned-process))
+		    self process thunk)
+  (%store-process process)
   (%thread-register self)
   (let ((outcome (catch-errors (general-error (lambda (e) (cons 'failed e)))
 		   (cons 'done (thunk)))))
@@ -1087,9 +1090,10 @@
 		 (if (null? name)
 		     (format #f "thread-~D"
 			     (fetch-and-add (make-locative *thread-counter*) 1))
-		     (car name)))))
+		     (car name))))
+	(p (make pinned-process)))
     (unless (and *threads*
-		 (%make-heavyweight-thread (lambda () (%thread-run t thunk))))
+		 (%make-heavyweight-thread (lambda () (%thread-run t p thunk))))
       (error "MAKE-THREAD: no OS thread could be started (an emulator without threads?)~%"))
     t))
 
