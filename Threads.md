@@ -144,8 +144,9 @@ mutators keep allocating through it (GC.md, "Pacing"); the heap grows
 and shrinks by mapping and unmapping regions.  Only a dump's
 compaction (`gc.c`, and verify mode's check) stops the world: it sets
 `gc_stw` with `gc_pending`, and `wait_for_gc` then blocks on
-`gc_lock`; `next_index` is snapshotted at its start, so a thread
-created during it is never read half-initialized.  The copying
+`gc_lock`; a thread made while the others stop is waited for too
+(`oak_threads_await_ready`), so none is read half-initialized or
+missed.  The copying
 collector runs only for that compaction, holding the GC thread off
 meanwhile (see GC.md).
 

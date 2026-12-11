@@ -41,6 +41,9 @@
 
 #ifdef THREADS
 int next_index = 0;
+/* How many threads have been made, for oak_threads_await_ready: set
+   under index_lock, read without it. */
+static size_t threads_made = 0;
 oak_tls_key_t index_key;
 oak_mutex_t gc_lock = OAK_MUTEX_INITIALIZER;
 oak_mutex_t alloc_lock = OAK_MUTEX_INITIALIZER;
@@ -326,6 +329,9 @@ int create_thread(ref_t start_operation)
   }
   GC_READY_CLEAR(index);
   GC_THREAD_DEAD_SET(index, 0);
+  oak_mutex_lock(&index_lock);
+  OAK_STORE_RELEASE(&threads_made, threads_made + 1);
+  oak_mutex_unlock(&index_lock);
   info_p->start_operation = start_operation;
   info_p->my_index = index;
   info_p->parent_regs = *register_array[*((int *)oak_tls_get(index_key))];
@@ -616,24 +622,28 @@ void set_gc_flag (bool flag)
 #ifdef THREADS
 /* After set_gc_flag(true), wait until every other thread is stopped at
    a safepoint.  The thread slots there are, as many as were waited
-   for: thread creation meanwhile cannot make us look at a slot that is
-   not set up. */
+   for.
+
+   A thread not yet stopped may make another, in a new slot or in one
+   already passed, and the new one has to be waited for too (GC-12): so
+   all of them are found stopped in one pass during which no thread was
+   made.  One made later would have been made by a thread running at
+   the end of the pass: not one that was there as it began, since all
+   those have stopped, and none has been made since. */
 int
 oak_threads_await_ready(void)
 {
-  int count = OAK_LOAD_RELAXED(&next_index);
-  int i = 0;
+  for (;;) {
+    size_t made = OAK_LOAD_ACQUIRE(&threads_made);
+    int count = OAK_LOAD_ACQUIRE(&next_index);
+    int i = 0;
 
-  /* All of them in one pass: a thread not yet stopped may make another
-     in a slot already passed. */
-  while (i < count)
-    if (GC_READY(i) || GC_THREAD_DEAD(i))
+    while (i < count && (GC_READY(i) || GC_THREAD_DEAD(i)))
       i++;
-    else {
-      oak_thread_yield();
-      i = 0;
-    }
-  return count;
+    if (i == count && OAK_LOAD_ACQUIRE(&threads_made) == made)
+      return count;
+    oak_thread_yield();
+  }
 }
 
 /* Stop every other thread, for good: what follows writes the world and
@@ -669,7 +679,7 @@ int get_next_index ()
     }
   if (ret == -1 && next_index < MAX_THREAD_COUNT) {
     ret = next_index;
-    OAK_STORE_RELAXED(&next_index, next_index + 1);	/* read without the lock */
+    OAK_STORE_RELEASE(&next_index, next_index + 1);	/* read without the lock */
   }
   oak_mutex_unlock(&index_lock);
 #endif

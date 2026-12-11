@@ -221,8 +221,10 @@ GC coordinator:
    call `wait_for_gc()`, which sets `gc_ready[thread_index] = 1` and
    blocks on `gc_lock`.
 2. **Wait**: The coordinator spins until `gc_ready[i] == 1` for all
-   active threads (snapshot of `next_index` at GC start to avoid
-   reading uninitialized slots from threads created during GC).
+   threads not dead, in one pass during which no thread was made
+   (`oak_threads_await_ready`): one not yet stopped may make another,
+   which is waited for too, until its slot is set up and it is at a
+   safepoint.
 3. **Collect**: With all threads parked, the coordinator runs the
    standard copying GC cycle — transport, scavenge, locative fixup,
    weak pointer processing — scanning roots from **all** threads'
@@ -497,17 +499,19 @@ in) and holding `alloc_lock`:
 1. Clears the mark bitmaps
 2. Advances the cycle's epoch (`gc_mark_epoch`): every thread is
    unscanned, every barrier buffer stale
-3. Sets `gc_phase` to `GC_PHASE_CONCURRENT_MARK`: what is allocated
-   from free entries from now on is born black
-4. Snapshots every region's `sweep_top`, and measures the allocation
-   rate since the last snapshot (Pacing)
-5. Turns the barrier on (`gc_satb_active`, after a release fence, so
+3. Turns the barrier on (`gc_satb_active`, after a release fence, so
    that a thread that sees the flag sees the epoch), and releases
    `alloc_lock`
-6. Flushes the global method cache and the native call-site caches
+4. Flushes the global method cache and the native call-site caches
    (raw refs that are no roots: a hit during the mark logs the
    method it yields, `SATB_READ_RAW`, so what the sweep frees is in
    none of them)
+5. Has every thread acknowledge the barrier (a round, Phase 2) and
+   takes `alloc_lock` again
+6. Sets `gc_phase` to `GC_PHASE_CONCURRENT_MARK`: what is allocated
+   from free entries from now on is born black
+7. Snapshots every region's `sweep_top`, measures the allocation
+   rate since the last snapshot (Pacing), and releases `alloc_lock`
 
 A TLAB carved after this is above its region's `sweep_top` (a
 virgin tail) or blackened (a free run).  One carved before it and
@@ -550,7 +554,9 @@ the barrier went on and not yet made the store it read it for; no
 safepoint comes between the two, so once every thread has passed one,
 every store is logged.  Without it that late, unlogged store could
 drop the only path the snapshot had to an object another thread,
-already scanned, had just loaded.
+already scanned, had just loaded.  It comes before the snapshot, so
+that no thread has reason to scan itself sooner (`ms_alloc_slow_locked`:
+nothing is born black yet).
 
 The first handshake of a cycle that scans (the thread's
 `gc_scan_epoch` is not the cycle's): retire the TLAB; scan the thread's registers, examine

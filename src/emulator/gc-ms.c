@@ -1096,8 +1096,11 @@ ms_alloc_slow_locked(size_t n_words, int idx)
        the allocation.  The round, if one is pending, is completed at
        the thread's next safepoint; a thread created after the roots'
        round holds only references the marker reaches, and scans
-       itself here all the same. */
+       itself here all the same.  Not before the snapshot, while the
+       threads acknowledge the barrier: nothing is born black yet, and
+       what a scan finds then does not count (GC-12). */
     if (SHARED_GET(gc_satb_active)
+	&& SHARED_GET(gc_phase) == GC_PHASE_CONCURRENT_MARK
 	&& SHARED_GET(gc_scan_epoch[idx]) != SHARED_GET(gc_mark_epoch))
 	ms_scan_self(idx, true);
 
@@ -1663,8 +1666,8 @@ ms_gc_release(void)
  * dropping it; a scanned stack holds only references the marker will
  * reach (loaded from marked objects, logged, or allocated black).
  *
- * Before that, one round only acknowledges (gc_hs_ack_round: no scan,
- * the buffer handed over): a thread that had read the barrier's flag
+ * Before that, and before the snapshot, one round only acknowledges
+ * (gc_hs_ack_round: no scan, the buffer handed over): a thread that had read the barrier's flag
  * off just as it went on could still make the store the read was for,
  * unlogged, after the roots round had scanned another thread that then
  * loaded the overwritten value, the snapshot's only path to it (GC-4).
@@ -1850,22 +1853,7 @@ stw_request_pause(int my_index_val)
 	GC_READY_SET(my_index_val);
     set_gc_flag(true);   /* locks gc_lock, sets gc_pending */
     gc_stats_begin(&handshake, GC_EV_HANDSHAKE);
-    gc_thread_count = OAK_LOAD_RELAXED(&next_index);
-
-    /* Busy-wait for all threads to reach a safepoint. */
-    {
-	bool ready = false;
-	while (!ready) {
-	    ready = true;
-	    for (int i = 0; i < gc_thread_count; i++) {
-		if (!GC_READY(i) && !GC_THREAD_DEAD(i)) {
-		    ready = false;
-		    oak_thread_yield();
-		    break;
-		}
-	    }
-	}
-    }
+    gc_thread_count = oak_threads_await_ready();
     gc_stats_end(&handshake, GC_EV_HANDSHAKE, NULL);
 
     return gc_thread_count;
@@ -3577,12 +3565,31 @@ ms_run_cycle(const char *reason, size_t amount)
     crash_recovery_installed = 0;
 
 #ifdef THREADS
-    /* === The snapshot, under alloc_lock (held since the sweep above):
-       the epoch (every thread unscanned, every buffer stale), born
-       black for what is allocated from free entries from now on, the
-       regions' sweep_tops, then the barrier.  A TLAB carved after
-       this is above its region's sweep_top or blackened. === */
+    /* === The barrier: the epoch (every thread unscanned, every buffer
+       stale), then the flag; and a round that has every thread past a
+       safepoint since (GC-4, Handshakes above), before the snapshot:
+       a thread that scanned itself before the last of them was in, as
+       it must before it allocates anything black, could load after its
+       scan what another overwrites unlogged (GC-12). === */
     SHARED_ADD(gc_mark_epoch, 1);
+    OAK_ATOMIC_FENCE_RELEASE();	/* the epoch, then the flag */
+    SHARED_SET(gc_satb_active, 1);
+    oak_mutex_unlock(&alloc_lock);
+
+    /* The caches of raw refs, no roots: emptied now, and a hit during
+       the mark logs the method it yields (SATB_READ_RAW), so what the
+       sweep frees is in none of them. */
+    oak_gmc_flush();
+    oak_native_flush_sites();
+
+    ms_handshake_round("barrier", false);
+    rounds++;
+
+    /* === The snapshot, under alloc_lock: born black for what is
+       allocated from free entries from now on, and the regions'
+       sweep_tops.  A TLAB carved after this is above its region's
+       sweep_top or blackened. === */
+    oak_mutex_lock(&alloc_lock);
     SHARED_SET(gc_phase, GC_PHASE_CONCURRENT_MARK);
     ms_snapshot_tops();
 
@@ -3604,24 +3611,12 @@ ms_run_cycle(const char *reason, size_t amount)
 	ms_snapshot_ns = now;
 	t_mark = now;
     }
-    OAK_ATOMIC_FENCE_RELEASE();	/* the epoch and the phase, then the flag */
-    SHARED_SET(gc_satb_active, 1);
     oak_mutex_unlock(&alloc_lock);
-
-    /* The caches of raw refs, no roots: emptied now, and a hit during
-       the mark logs the method it yields (SATB_READ_RAW), so what the
-       sweep frees is in none of them. */
-    oak_gmc_flush();
-    oak_native_flush_sites();
 
     /* === The roots: each thread's at its own handshake, into its
        barrier buffer; the global ones and spatic by this thread once
        every stack is in (tracing earlier could read a TLAB tail not
        yet retired as the object before it). === */
-    /* Every thread past a safepoint since the barrier went on, before
-       any is scanned (GC-4, Handshakes above). */
-    ms_handshake_round("barrier", false);
-    rounds++;
     ms_handshake_round("roots", true);
     rounds++;
     if (trace_gc > 1) { fprintf(stderr, " roots"); fflush(stderr); }

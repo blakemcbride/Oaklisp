@@ -57,8 +57,8 @@ extern int gc_thread_dead[];
 #define GC_READY(i)		OAK_LOAD_ACQUIRE(&gc_ready[i])
 #define GC_READY_SET(i)		OAK_STORE_RELEASE(&gc_ready[i], 1)
 #define GC_READY_CLEAR(i)	OAK_STORE_RELAXED(&gc_ready[i], 0)
-#define GC_THREAD_DEAD(i)	OAK_LOAD_RELAXED(&gc_thread_dead[i])
-#define GC_THREAD_DEAD_SET(i, x) OAK_STORE_RELAXED(&gc_thread_dead[i], (x))
+#define GC_THREAD_DEAD(i)	OAK_LOAD_ACQUIRE(&gc_thread_dead[i])
+#define GC_THREAD_DEAD_SET(i, x) OAK_STORE_RELEASE(&gc_thread_dead[i], (x))
 extern int oak_live_thread_count(void);
 extern long oak_thread_park(long ms);
 extern int oak_thread_unpark(int idx);
