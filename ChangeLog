@@ -1,3 +1,12 @@
+2026-12-11  Blake McBride  <blake@mcbridemail.com>
+
+	Version 2.2.0~devel
+
+	* the bugs of a second review of the whole system fixed: the
+	  collectors and threads, the native compiler and oakc, the
+	  bytecode compiler, the reader, file and world I/O, and the
+	  library's errors
+
 2026-10-10  Barak A. Pearlmutter  <barak@pearlmutter.net>
 
 	Version 2.1.2~devel
