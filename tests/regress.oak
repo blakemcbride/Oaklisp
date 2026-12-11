@@ -407,6 +407,21 @@
 		  "call to #<unprintable #<Coercable SYMBOL"))
        '(#t #t #t #t))
 
+;;; IO-13: misusing a stream was accepted: a character written to an
+;;; input file went nowhere, a failed read (of a directory) was the end
+;;; of the file, and a position that is no number was one all the same.
+(with-open-file (s "rg-io13.tmp" out) (write-string "abc" s))
+(check "IO-13: streams misused"
+       (with-open-file (s "rg-io13.tmp" in)
+	 (list (rg-caught (lambda () (write-char s #\x)))
+	       (rg-caught (lambda () (set! (position s) 'a)))
+	       (rg-caught (lambda () (set! (position s) -1)))
+	       (block (set! (position s) 1) (read-char s))
+	       (position s)
+	       (rg-caught (lambda ()
+			    (with-open-file (d "." in) (read-char d))))))
+       '(caught caught caught #\b 2 caught))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

@@ -2158,9 +2158,13 @@ loop(ref_t initial_tos)
 		    BLOCKING(c = oak_getc(fd));
 		    /* When possible, if an EOF is read from an interactive
 		       stream, the eof should be cleared so regular stuff
-		       can be read thereafter. */
+		       can be read thereafter.  A read that failed, of a
+		       directory say, answers #T, for Oaklisp to tell it
+		       from end of file; but not on standard input, where
+		       a prompt whose terminal has gone has ended. */
 		    if (c == EOF)
 		      {
+			PEEKVAL() = e_nil;
 			if (ISATTY(fd))
 			  {
 			    if (trace_files)
@@ -2168,7 +2172,11 @@ loop(ref_t initial_tos)
 
 			    clearerr(fd);
 			  }
-			PEEKVAL() = e_nil;
+			else if (fd != stdin && ferror(fd))
+			  {
+			    clearerr(fd);
+			    PEEKVAL() = e_t;
+			  }
 		      }
 		    else
 		      PEEKVAL() = CHAR_TO_REF(c);

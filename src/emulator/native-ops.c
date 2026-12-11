@@ -484,13 +484,18 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
 	RT_BLOCKING(c = oak_getc(fd));
 	if (c == EOF)
 	  {
+	    sp[0] = e_nil;
 	    if (ISATTY(fd))
 	      {
 		if (trace_files)
 		  printf("Clearing EOF.\n");
 		clearerr(fd);
 	      }
-	    sp[0] = e_nil;
+	    else if (fd != stdin && ferror(fd))
+	      {
+		clearerr(fd);
+		sp[0] = e_t;	/* as in loop.c */
+	      }
 	  }
 	else
 	  sp[0] = CHAR_TO_REF(c);

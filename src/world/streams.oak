@@ -298,8 +298,15 @@
 		 "attempt to read from ~S, which is closed." self)
 	 the-eof-token)
 	(else
-	 (or ((%stream-primitive 9) fd)
-	     the-eof-token))))
+	 (let ((c ((%stream-primitive 9) fd)))
+	   (cond ((not c) the-eof-token)
+		 ;; Not the end but a failed read, of a directory say,
+		 ;; which used to look like it (IO-13).
+		 ((eq? c #t)
+		  (cerror "Proceed, reading end of file."
+			  "error reading from ~S." self)
+		  the-eof-token)
+		 (else c))))))
 
 (add-method (write-char (file-stream fd) self char)
   ;; Note: this returns #t on success, #f on failure:
@@ -308,6 +315,13 @@
 		 "attempt to write to ~S, which is closed." self)
 	 #f)
 	(else ((%stream-primitive 8) fd char))))
+
+;;; C would write nothing, and not say so (IO-13).
+
+(add-method (write-char (file-input-stream) self char)
+  (cerror "Proceed, writing nothing."
+	  "attempt to write to ~S, which is open for reading." self)
+  #f)
 
 ;;;;;;;;;;;;
 
@@ -364,9 +378,11 @@
     (and p (- p (unread-chars self)))))
 
 (add-method ((setter position) (file-stream fd) self pos)
-  (unless (and fd ((%stream-primitive 12) fd pos))
+  (unless (and fd
+	       (eq? (get-type pos) fixnum)
+	       ((%stream-primitive 12) fd pos))
     (cerror "Proceed."
-	    "unable to set the position of ~A to ~D." self pos))
+	    "unable to set the position of ~A to ~S." self pos))
   pos)
 
 (add-method ((setter position) (file-input-stream) self pos)
