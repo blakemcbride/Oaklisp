@@ -3344,8 +3344,10 @@ ms_weak_alive(ref_t ref)
 	return true;
     if (p >= r->sweep_top)
 	return true;
-    /* For locatives, find the object start. */
-    if (TAG_IS(ref, LOC_TAG)) {
+    /* A locative, or a pointer into an object, as ms_mark_target takes
+       it: the method MAKE-LAMBDA allocates with its operation, marked
+       as the operation is (GC-11). */
+    if (TAG_IS(ref, LOC_TAG) || !BM_TEST(r->objstart, BM_IDX(r, p))) {
 	p = find_object_start(r, p);
 	if (p == NULL)
 	    return false;

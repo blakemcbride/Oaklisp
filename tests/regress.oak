@@ -435,6 +435,18 @@
 				   (list a b))))))
        #t)
 
+;;; GC-11: the method MAKE-LAMBDA allocates inside its operation was
+;;; taken for dead by the weak pointer table, which cleared its entry.
+(define (rg-gc11-mk k) (lambda (x) (+ x k)))
+(define rg-gc11-op (rg-gc11-mk 3))
+(check "GC-11: a weak pointer to a lambda's method"
+       (let* ((m ((%slot 1) rg-gc11-op))
+	      (h (object-hash m)))
+	 (%gc)
+	 (%gc)
+	 (list (eq? (object-unhash h) m) (= h (object-hash m))))
+       '(#t #t))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"
