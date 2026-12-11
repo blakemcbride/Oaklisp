@@ -41,7 +41,7 @@ TESTS = smoke.test arith.test bignum.test data.test control.test objects.test \
 
 
 OAKTESTS = arith.oak bignum.oak data.oak control.oak objects.oak io.oak locales.oak \
-  promises.oak compile-me.oak native-me.oak native-check.oak eval-check.oak \
+  exports.oak promises.oak compile-me.oak native-me.oak native-check.oak eval-check.oak \
   benchmain.oak wp-a.oak wp-b.oak restargs.oak threads-check.oak \
   threads-stress.oak threads-api.oak thread-moves.oak thread-blocking.oak \
   parallel-tak.oak gc-stress.oak \

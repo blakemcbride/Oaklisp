@@ -1,4 +1,8 @@
 #!/bin/sh
 # User-level code sees oaklisp-locale's exports and nothing more.
 . "$(dirname "$0")/testlib.sh"
-run_oak_test locales.oak --locale user-locale
+rc=0
+run_oak_test locales.oak --locale user-locale || rc=1
+# Every macro it exports expands into names user-locale has.
+run_oak_test exports.oak || rc=1
+exit $rc

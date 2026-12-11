@@ -30,6 +30,8 @@
 ;;; Since macros are not hygienic, everything a macro exported here
 ;;; expands into must also be exported, or user code would end up
 ;;; with undefined variables; the last section is for those.
+;;; tests/exports.oak expands each, so a macro added here needs a
+;;; sample there.
 ;;;
 ;;; This file is loaded once, at the end of world building, after
 ;;; the compiler has exported its entry points to SYSTEM-LOCALE.
@@ -205,8 +207,11 @@
     %mutex-acquire-thunk %mutex-release-thunk
     %future-start
     current-windings current-wind-count set-current-windings!
-    cond-undefined-value
-    catch-errors
+    undefined cond-undefined-value
+    catch-errors subst-vals-in
+    encapsulate-in encapsulate-out encapsulate-in-out real-op
+    *time
+    open-output-file-ugly open-output-file-append-ugly
     mit-block
     the-runtime
     ))
