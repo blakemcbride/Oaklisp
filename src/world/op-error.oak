@@ -53,7 +53,14 @@
 	   ;; IS-A? not used because it might force the promise, and
 	   ;; then the promse would end up not getting forced.  Clear?
 	   (subtype? (get-type (car args)) forcible))
-      (apply op (force (car args)) (cdr args)))
+      (let ((x (force (car args))))
+	;; A list operation went past the end of a list that a promise
+	;; of () ended, which ends none (doc/lang/misc.tex): say so,
+	;; rather than that () has no CAR (LIB-20).
+	(if (and (null? x) (or (eq? op car) (eq? op cdr)))
+	    (error "~A of a promise of ().  A promise of () does not end a list; end one with () itself."
+		   (if (eq? op car) "CAR" "CDR"))
+	    (apply op x (cdr args)))))
      (else
       (signal operation-not-found op args)))))
 

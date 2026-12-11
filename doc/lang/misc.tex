@@ -52,6 +52,15 @@ protocols, for instance numeric delays that do not force themselves
 upon arithmetic operations, but instead make more and more complicated
 delays.
 
+A promise is forced when an operation is sent to it, not when it is
+compared.  So a promise in the tail of a list is forced when its
+\df{car} or \df{cdr} is taken, and \texttt{(cons 1 (delay (f)))} is
+a lazy list as long as \texttt{(f)} answers a pair; but \df{null?}
+is \df{eq?} to \texttt{()}, and so are the end tests of the list
+operations, so a promise of \texttt{()} ends no list: \texttt{(length
+(cons 1 (delay '())))} is an error.  End a lazy list with \texttt{()}
+itself, or force the tail before testing it.
+
 
 \sform{delay}{expression}
 \doc{This immediately returns a \emph{promise} for \emph{expression},

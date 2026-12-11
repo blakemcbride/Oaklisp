@@ -528,6 +528,19 @@
        (rg-caught (lambda () (read (make string-input-stream '(#\( 1 #\))))))
        'caught)
 
+;;; LIB-20: a promise of () ends no list (doc/lang/misc.tex), and going
+;;; past it reported that () has no CAR; the error names the promise.
+(check "LIB-20: a promise of () at a list's end"
+       (map (lambda (thunk)
+	      (number? (subsequence? "of a promise of ()" (rg-report thunk))))
+	    (list (lambda () (length (cons 1 (delay '()))))
+		  (lambda () (memq 3 (cons 1 (delay '()))))
+		  (lambda () (map 1+ (cons 1 (delay '()))))))
+       '(#t #t #t))
+(check "LIB-20: a lazy list of pairs"
+       (list (length (cons 1 (delay (list 2 3)))) (map 1+ (cons 1 (delay (list 2)))))
+       '(3 (2 3)))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"
