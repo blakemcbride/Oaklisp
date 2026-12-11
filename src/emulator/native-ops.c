@@ -906,12 +906,13 @@ oak_reload_world(char *s)
   if (!world_file_loadable(s))
     return false;
   THREADY(oak_mutex_lock(&dump_lock));
-  free_space(&spatic);
 #ifdef USE_MARK_SWEEP
+  /* First: it waits for a mark to end, whose threads read spatic. */
   ms_destroy();
 #else
   free_space(&new_space);
 #endif
+  free_space(&spatic);
   read_world(s);
 
 #ifdef USE_MARK_SWEEP
