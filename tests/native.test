@@ -6,8 +6,8 @@
 rm -rf native-check && mkdir native-check && cd native-check || exit 99
 cp "$testdir/native-me.oak" .
 oak -- --compile-native native-me --exit 2>&1 | tee compile.log
-test -f native-me.oa || fail "no object produced"
 test -f native-me.so || skip "no native module built (no C compiler or dlopen?)"
+test -f native-me.oa || fail "no object produced"
 sed -n 2p native-me.oa | grep -q '^;oaklisp-native native-me.so$' || fail "no native header line"
 grep -q 'ON_FN(0)' native-me.c || fail "no C functions"
 run_oak_test native-check.oak --load native-me || fail "checks failed"
@@ -65,5 +65,38 @@ done
 test -f pwned && fail "a file name ran a command"
 out=$(oak -- --load "it's" --eval '(print (io7-q) standard-output)' --exit 2>&1)
 printf '%s' "$out" | grep -q 'QUOTED$' || { printf '%s\n' "$out" | tail -3; fail "the module of it's did not load"; }
+
+# A file name with a space in it; the object names its module (NC-14).
+echo "(define (nc14-s) (quote spaced))" > "nc 14.oak"
+out=$(oak -- --compile-native "nc 14" --load "nc 14.oa" \
+	--eval '(print (nc14-s) standard-output)' --exit 2>&1)
+printf '%s' "$out" | grep -q 'SPACED$' || { printf '%s\n' "$out" | tail -3; fail "the module of nc 14 did not load"; }
+
+# A top level of more calls than there are resume points is split
+# (NC-14); in strict mode it could not be built.
+{ echo '(define nc14-n 0)'
+  echo '(define (nc14-inc k) (set! nc14-n (+ nc14-n k)))'
+  i=0; while test $i -lt 2500; do echo "(nc14-inc $i)"; i=$((i+1)); done
+  echo '(format #t "~&nc14 ~A~%" nc14-n)'; } > nc14-top.oak
+for strict in '#f' '#t'; do
+  rm -f nc14-top.oa nc14-top.so
+  out=$(oak -- --eval "(bind ((#*native-strict? $strict)) (native-compile-file system-locale \"nc14-top\"))" \
+	  --load nc14-top.oa --exit 2>&1)
+  printf '%s' "$out" | grep -q '^nc14 3123750$' \
+    || { printf '%s\n' "$out" | tail -3; fail "a long top level (strict: $strict)"; }
+done
+
+# The C is for this machine, and an object is not written without its
+# module (NC-14).
+cp "$testdir/native-me.oak" .
+other=bc2-32
+oak -- --eval '(print (bytecode-architecture-name host-architecture) standard-output)' \
+  --exit 2>&1 | grep -q bc2-32 && other=bc4-64
+oak -- --target $other --compile-native native-me --exit > target.log 2>&1 \
+  && fail "--target $other --compile-native succeeded"
+test -f native-me.oa && fail "--target $other --compile-native wrote an object"
+OAKLISP_NATIVE_CC=false oak -- --compile-native native-me --exit > cc.log 2>&1 \
+  && fail "a failed C compile succeeded"
+test -f native-me.oa && fail "a failed C compile left an object"
 cd .. || exit 99
 echo "native test passed"

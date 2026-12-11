@@ -282,11 +282,14 @@ for i in $order; do
 done
 if test $strip = yes; then
   # The executable's command line still looks up RUN-BAKED-PROGRAM and
-  # whatever the --eval forms name, so those survive the strip.
-  keepsyms="run-baked-program $(printf '%s\n' "$evals" \
+  # whatever the --eval forms name, so those survive the strip.  As
+  # strings, for INTERN, since what looks like a name here, a dot say,
+  # need not be one to the reader.
+  keepsyms=$(printf 'run-baked-program\n%s\n' "$evals" \
     | tr -c 'A-Za-z0-9%*/+<>=!?^._~-' '\n' \
-    | grep -E '^[A-Za-z%*/+<>=!?^._~-]' | sort -u | tr '\n' ' ')"
-  set -- "$@" --eval "(strip-locales (quote ($keepsyms)))"
+    | grep -E '^[A-Za-z%*/+<>=!?^._~-]' | tr 'a-z' 'A-Z' | sort -u \
+    | sed 's/.*/"&"/' | tr '\n' ' ')
+  set -- "$@" --eval "(strip-locales (map intern (quote ($keepsyms))))"
 fi
 # The world is dumped in system-locale, where the executable's command
 # line finds RUN-BAKED-PROGRAM whatever the program's locale; that makes
@@ -319,14 +322,17 @@ done
 #     2 (the fixnum tag), so unshifting every byte against its
 #     neighbor makes the surviving names read out whole.  A stray
 #     match can only keep a module too many.  The words start after
-#     the header line, whatever its length.
+#     the header line, whatever its length; a big-endian one's bytes
+#     are turned around first.
 runtime_refs='OAK_RUNTIME_MODULE_REFS'
 if test $strip = yes; then
   ws=$(head -n 1 "$work/baked.bin" | sed -n 's/.*word-size=\([0-9]*\).*/\1/p')
   test -n "$ws" || fail "no word size in the baked image header"
+  case $(head -n 1 "$work/baked.bin") in *endian=big*) big=1;; *) big=0;; esac
   hdr=$(head -n 1 "$work/baked.bin" | wc -c)
-  tail -c +$((hdr + 1)) "$work/baked.bin" | od -An -v -tu1 | awk -v w=$((ws / 8)) '
-    { for (n = 1; n <= NF; n++) { b[k++] = $n;
+  tail -c +$((hdr + 1)) "$work/baked.bin" | od -An -v -tu1 | awk -v w=$((ws / 8)) -v big=$big '
+    BEGIN { k = 0 }
+    { for (n = 1; n <= NF; n++) { b[big ? w - 1 - k : k] = $n; k++;
 	if (k == w) { for (j = 0; j < w - 1; j++) {
 	    c = int(b[j] / 4) + (b[j + 1] % 4) * 64;
 	    if (c >= 33 && c < 127) printf "%c", c; else printf "\n"; }

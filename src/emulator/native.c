@@ -405,7 +405,8 @@ oak_native_load(const char *path)
 #endif
 }
 
-/* Every registered module's direct-call sites, for flushing. */
+/* Every registered module's direct-call sites, for flushing; under
+   site_lock. */
 
 static const oak_native_module **site_modules = NULL;
 static unsigned site_module_count = 0, site_module_capacity = 0;
@@ -435,9 +436,11 @@ oak_native_register(const void *module_info)
   NATIVE_LOCK();
   for (i = 0; i < m->count; i++)
     register_function(m->entries[i].name, m->entries[i].fn);
+  NATIVE_UNLOCK();
 
   /* dlopen of an unchanged path gives the module struct back, so don't
      list it twice. */
+  SITE_LOCK();
   for (i = 0; i < site_module_count; i++)
     if (site_modules[i] == m)
       break;
@@ -459,7 +462,7 @@ oak_native_register(const void *module_info)
 	}
       site_modules[site_module_count++] = m;
     }
-  NATIVE_UNLOCK();
+  SITE_UNLOCK();
 
   /* Sites may hold functions this module's code replaces. */
   oak_native_flush_sites();

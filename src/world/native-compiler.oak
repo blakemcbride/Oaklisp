@@ -2071,9 +2071,11 @@
 
 ;;; Walk the top-level block of a file, translating it and every block
 ;;; in it that can be.  The C functions go to OUT.  Return the new top-level
-;;; block and the stubs' name-holding instructions, in a pair.
+;;; block and the stubs' name-holding instructions, in a pair; or #f if
+;;; the top-level block itself can't be translated and MAY-SPLIT?, for
+;;; NATIVE-COMPILE-FILE to split it.
 
-(define (native-transform-file-block block out top-native?)
+(define (native-transform-file-block block out top-native? may-split?)
   (set! native-escape-counts '())
   (set! native-site-count 0)
   (set! native-block-records '())
@@ -2092,7 +2094,8 @@
   (native-prescan-file-block block)
   (let ((count 0)
 	(kept 0)
-	(name-instrs '()))
+	(name-instrs '())
+	(split? #f))
     (labels (((walk original top?)
 	      (destructure* ('code ivars instrs) original
 		(let ((mapped `(code ,ivars
@@ -2115,6 +2118,9 @@
 					   native-block-records))
 			       (set! count (+ count 1))
 			       stub)
+			      ((and top? may-split?)
+			       (set! split? #t)
+			       mapped)
 			      ;; Bytecode could not run in an oakc
 			      ;; executable ("bytecode reached"): say so now.
 			      (#*native-strict?
@@ -2149,7 +2155,7 @@
 			    (set! (car (cdr i)) (cadr r)))))))))
 	  (dolist (r native-block-records)
 	    (fix-stub (cadr r))))
-	(when (> #*compiler-noisiness 0)
+	(when (and (> #*compiler-noisiness 0) (not split?))
 	  (format #t "~&~D blocks native, ~D left as bytecode~A.~%"
 		  count kept
 		  (if (zero? (+ native-direct-count native-guarded-count
@@ -2165,7 +2171,41 @@
 	(when (and (> #*compiler-noisiness 1)
 		   (not (null? native-escape-counts)))
 	  (format #t "~&Escapes to the emulator: ~S~%" native-escape-counts))
-	(cons top (reverse! name-instrs))))))
+	(if split?
+	    #f
+	    (cons top (reverse! name-instrs)))))))
+
+;;; The top-level block of a file, its instructions from CODES, a list
+;;; of them for each form.
+
+(define (native-top-block codes)
+  `(code () ,(peephole-optimize (append (splice codes) (list '(return))))))
+
+;;; The top level of a file needs a resume point for each call, so a
+;;; long one can need more than there are: then it is split into
+;;; functions of no arguments, each some of the forms, called in turn
+;;; (NC-14).  Answers the instructions that make and call each.
+
+(define native-top-chunk-length 1000)
+
+(define (native-top-chunks codes)
+  (labels (((call-of chunk)
+	    `((load-glo %empty-environment)
+	      (contents)
+	      (load-code ,(native-top-block (reverse chunk)))
+	      (make-lambda)
+	      (store-nargs 0)
+	      (funcall-cxt)
+	      (pop 1))))
+    (iterate next ((l codes) (chunk '()) (len 0) (calls '()))
+      (cond ((null? l)
+	     (reverse! (if (null? chunk) calls (cons (call-of chunk) calls))))
+	    ((and (not (null? chunk))
+		  (> (+ len (length (car l))) native-top-chunk-length))
+	     (next l '() 0 (cons (call-of chunk) calls)))
+	    (else
+	     (next (cdr l) (cons (car l) chunk) (+ len (length (car l)))
+		   calls))))))
 
 (define (native-name-instruction stub)
   (destructure* ('code ivars instrs) stub
@@ -2337,6 +2377,12 @@
 ;;; a time, under *NATIVE-COMPILER-MUTEX* (multiproc.oak).
 
 (define (native-compile-file-aux the-locale file-name top-native?)
+  ;; The C is for the emulator running (NC-14).
+  (unless (equal? (bytecode-architecture-name #*target-architecture)
+		  (bytecode-architecture-name host-architecture))
+    (error "Native compilation is for this system, ~A, not for ~A."
+	   (bytecode-architecture-name host-architecture)
+	   (bytecode-architecture-name #*target-architecture)))
   (%guard *native-compiler-mutex*
 	  (lambda ()
 	    ;; The C, the summary and the .oa printed as the reader and
@@ -2353,32 +2399,34 @@
 	 (out-name (compiler-output-name file-name))
 	 (base (file-base out-name))
 	 (module (append (file-name-nondirectory base) ".so"))
-	 (top (bind ((#*file-load-time-macros (load-time-macro-names forms)))
-		`(code ()
-		       ,(peephole-optimize
+	 (codes (bind ((#*file-load-time-macros (load-time-macro-names forms)))
+		  (map (lambda (form)
+			 (print-appropriate-noise form)
 			 (append!
-			  (splice
-			   (map (lambda (form)
-				  (print-appropriate-noise form)
-				  (append!
-				   (bind ((#*compiling-a-file? #t))
-				     (gen-code
-				      (compile the-locale
-					       (bind ((#*current-locale sub-locale))
-						 (expand-groveling sub-locale form)))
-				      'next))
-				   (list '(pop 1))))
-				forms))
-			  (list '(return)))))))
-	 (text (make string-output-stream))
-	 (tag (block
-		(set! native-file-tag
-		      (native-c-identifier (native-file-name base)))
-		(set! native-prelude-needs '())
-		(set! native-prelude-count 0)
-		native-file-tag))
-	 (native+names (bind ((#*native-compile-locale the-locale))
-			 (native-transform-file-block top text top-native?)))
+			  (bind ((#*compiling-a-file? #t))
+			    (gen-code
+			     (compile the-locale
+				      (bind ((#*current-locale sub-locale))
+					(expand-groveling sub-locale form)))
+			     'next))
+			  (list '(pop 1))))
+		       forms)))
+	 (text #f)
+	 (translate (lambda (top may-split?)
+		      (set! text (make string-output-stream))
+		      (set! native-file-tag
+			    (native-c-identifier (native-file-name base)))
+		      (set! native-prelude-needs '())
+		      (set! native-prelude-count 0)
+		      (bind ((#*native-compile-locale the-locale))
+			(native-transform-file-block top text top-native?
+						     may-split?))))
+	 (top (native-top-block codes))
+	 (native+names (or (translate top (> (length codes) 1))
+			   (block
+			     (set! top (native-top-block
+					(native-top-chunks codes)))
+			     (translate top #f))))
 	 (name-instrs (cdr native+names))
 	 (text (#^string text))
 	 ;; oakc's whole-program pass keeps the first pass's module
@@ -2393,12 +2441,13 @@
 				      (length name-instrs))
 		 (native-write-summary (append base ".ois") prefix)
 		 (native-write-needs base)
-		 (or #*native-emit-only?
-		     (native-cc (append base ".c") (append base ".so"))
-		     (block
-		       (format #t "~&Warning: compiling ~A.c failed; ~A.oa will be all bytecode.~%"
-			       base base)
-		       #f)))))
+		 ;; No object without its module: a makefile would take
+		 ;; it for what it asked for (NC-14).
+		 (unless (or #*native-emit-only?
+			     (native-cc (append base ".c") (append base ".so")))
+		   (error "The C compiler failed on ~A.c; ~A is not written."
+			  base out-name))
+		 #t)))
 	 (top (cond (native?
 		     (let ((i 0))
 		       (dolist (instr name-instrs)

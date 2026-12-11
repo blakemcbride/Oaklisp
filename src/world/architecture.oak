@@ -188,11 +188,14 @@
 (define (native-header-string module)
   (format #f ";oaklisp-native ~A" module))
 
+;;; The name is the rest of the line: it may have spaces in it (NC-14).
+
 (define (parse-native-header line)
-  (let ((tokens (split-on-whitespace (#^list-type line))))
-    (and (= (length tokens) 2)
-	 (equal? (strip-semicolons (car tokens)) "oaklisp-native")
-	 (cadr tokens))))
+  (let ((line (strip-semicolons line))
+	(key "oaklisp-native "))
+    (and (> (length line) (length key))
+	 (equal? (head line (length key)) key)
+	 (tail line (length key)))))
 
 ;;; Little string utilities for the above.
 
