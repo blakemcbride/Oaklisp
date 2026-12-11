@@ -24,6 +24,9 @@
 
 (add-method (initialize (locale variable-table frozen-symbols superiors macro-alist)
 			    self sups)
+  (dolist (sup sups)
+    (unless (is-a? sup locale)
+      (error "~S is not a locale." sup)))
   (set! frozen-symbols '())			;start out with nothing frozen here
   (set! variable-table (make-eq-hash-table))
   (set! superiors sups)

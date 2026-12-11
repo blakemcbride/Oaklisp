@@ -99,8 +99,10 @@ while test $# -gt 0; do
 $2"
 	    evals_c="$evals_c
   \"--eval\", \"$(cstr "$2")\","; shift 2;;
-    --locale) locale=$2; shift 2;;
-    --runtime) runtime=$2; shift 2;;
+    --locale) test $# -ge 2 || fail "--locale needs a locale's name"
+	locale=$2; shift 2;;
+    --runtime) test $# -ge 2 || fail "--runtime needs a directory"
+	runtime=$2; shift 2;;
     -w|--whole-program) wp=yes; shift;;
     --ir) irbind="(#*native-ir? #t) "; shift;;
     --interpreter) engine=embedded; shift;;

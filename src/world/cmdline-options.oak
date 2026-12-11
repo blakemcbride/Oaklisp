@@ -90,9 +90,11 @@ Example:
 		   (set! #*target-architecture (parse-architecture-name x))))
 
     ("locale" 1 ,(lambda (x)
-		   (set! #*current-locale
-			 (eval (read (make string-input-stream x))
-			       #*current-locale))))
+		   (let ((loc (eval (read (make string-input-stream x))
+				    #*current-locale)))
+		     (unless (is-a? loc locale)
+		       (error "~S is not a locale." loc))
+		     (set! #*current-locale loc))))
     ;; A warning that terminates the process is not a warning; the
     ;; switches after this one still get their turn.
     ("pthreads" 1 ,(lambda (x)

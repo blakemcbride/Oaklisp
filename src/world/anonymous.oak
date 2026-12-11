@@ -23,7 +23,14 @@
 
 (define *expression-table-mutex* #f)
 
+;;; #F if A-LOCALE isn't a locale: this is part of printing an object,
+;;; which the report of the error it would otherwise be does too (NC-13).
+
 (define (reasonable-expression a-locale obj)
+  (and (is-a? a-locale locale)
+       (find-reasonable-expression a-locale obj)))
+
+(define (find-reasonable-expression a-locale obj)
   ;; Evaluates inside the critical section (and printing a value in
   ;; the course of that can come back here), so the mutex has to be
   ;; both reentrant and released on any exit, which %GUARD gives.

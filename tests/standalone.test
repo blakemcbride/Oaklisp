@@ -290,6 +290,17 @@ out=$(OAKWORLD=/nonexistent ./nc6-x) || fail "nc6-x exited nonzero"
 test "$out" = "#T" || fail "nc6-x printed '$out', wanted #T"
 echo "ok nc6-x (whole program, an inlined quoted list)"
 
+# Bad options are errors, not loops (NC-13).
+echo '(format #t "nc13~%")' > nc13.oak
+for opts in "--locale" "nc13.oak --runtime" "--locale nosuch nc13.oak" \
+	    "--locale car nc13.oak"; do
+  limit 60 "$OAKC" -o nc13-x $opts >oakc.log 2>&1 </dev/null
+  status=$?
+  test $status = 1 \
+    || { head -20 oakc.log; fail "oakc $opts: exit status $status, wanted 1"; }
+done
+echo "ok oakc's bad options"
+
 # With threads: the thread API program (less its loads of the
 # examples) as straight C, its OS threads running the native call
 # driver.

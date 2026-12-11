@@ -288,6 +288,17 @@
 	 (ev? 1001))
        'odd)
 
+;;; NC-13: an operation printed with something else than a locale as the
+;;; current one looked for its name in it, an error, whose report
+;;; printed an operation, and so on forever.
+
+(check "NC-13 a locale's superiors are locales"
+       (rg-caught (lambda () (make locale '(rg-13-no-locale)))) 'caught)
+(check "NC-13 printing without a locale"
+       (string? (bind ((#*current-locale 'rg-13-no-locale))
+		  (format #f "~A" car)))
+       #t)
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"
