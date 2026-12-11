@@ -960,9 +960,9 @@ oak_reload_world(char *s)
   return true;
 }
 
-/* 1: loaded, the registers the new world's; 2: refused (IO-5), the
-   two arguments popped and the program going on; 0: not a locative,
-   the trap. */
+/* 1: loaded, the registers the new world's; 2: refused (IO-5), #f in
+   place of the two arguments and the program going on; 0: not a
+   locative, the trap. */
 int
 oak_rt_load_world(ref_t ** spp)
 {
@@ -979,7 +979,9 @@ oak_rt_load_world(ref_t ** spp)
   free(s);
   if (!loaded)
     {
-      *spp = sp - 2;
+      sp -= 1;
+      sp[0] = e_false;
+      *spp = sp;
       return 2;
     }
   *spp = value_stack.sp;

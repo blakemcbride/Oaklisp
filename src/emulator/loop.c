@@ -1451,10 +1451,12 @@ loop(ref_t initial_tos)
 		free(s);
 		LOCALIZE_ALL();
 		/* Refused before anything was freed, the reason on
-		   standard error: the instruction ends, its arguments
-		   popped, and LOAD-WORLD signals an error (IO-5). */
+		   standard error: the instruction ends, #f in place of
+		   its arguments, and LOAD-WORLD signals an error (IO-5).
+		   One value, which the code after it pops: none, and
+		   it popped LOAD-WORLD's argument (IO-14). */
 		if (!loaded)
-		  POPVAL(y);
+		  PEEKVAL() = e_false;
 	      }
 	      GOTO_TOP;
 

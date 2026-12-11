@@ -88,3 +88,10 @@ refused() {
 refused '(quasiquote (1 (unquote 2 3)))' BC-9
 refused '(lambda (x x) x)' BC-11
 refused '(labels ((f (lambda () 1)) (f (lambda () 2))) (f))' BC-11
+
+# IO-14: --eval evaluates every form in its argument, not the first.
+out=$(oak -- --eval '(define rg-io14 1) (set! rg-io14 (+ rg-io14 1)) (print rg-io14 standard-output)' --exit 2>&1)
+case $out in
+  *2) echo "PASS IO-14 --eval of several forms";;
+  *) echo "$out" | tail -3; fail "IO-14: --eval read only its first form";;
+esac

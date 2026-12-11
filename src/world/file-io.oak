@@ -80,8 +80,8 @@
   (let ((old-name (#^string old-name))
 	(new-name (#^string new-name)))
     ((%stream-primitive 14)
-     (make-locative (%vref old-name 0)) (length old-name)
-     (make-locative (%vref new-name 0)) (length new-name))))
+     (%name-locative old-name) (length old-name)
+     (%name-locative new-name) (length new-name))))
 
 
 (define (dofile file op)

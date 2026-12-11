@@ -143,6 +143,24 @@ printf '%s' "$out" | grep -q '(DUMP-REFUSED LOAD-REFUSED LOAD-REFUSED 3)$' \
   || fail "a bad path to DUMP-WORLD or LOAD-WORLD was not an error"
 rm -f not-a-world.txt
 
+# A truncated world is refused before anything is freed, at any
+# length short of the whole (IO-14: one cut in the weak pointer table
+# passed the check and ended the process), and a refusal comes back
+# with the stack as it was: it popped one value too many, so the
+# error named the wrong object.
+size=$(wc -c < "$OAKWORLD")
+for cut in 100 $((size / 2)) $((size - 9)) $((size - 1)); do
+  head -c $cut "$OAKWORLD" > short.bin
+  out=$(oak -- --eval '(print (list
+      (catch-errors (general-error (lambda (e) (let ((s (make string-output-stream))) (report e s) (#^string s))))
+        (load-world "short.bin"))
+      (+ 1 2)) standard-output)' --exit 2>&1); status=$?
+  test "$status" = 0 || fail "a world cut at $cut bytes ended the process ($status)"
+  printf '%s' "$out" | grep -q '("LOAD-WORLD could not load \\"short.bin\\".' \
+    || { printf '%s\n' "$out" | tail -2; fail "a world cut at $cut bytes was not refused"; }
+done
+rm -f short.bin
+
 # A dump that fails part way leaves the file it would have replaced
 # as it was (IO-4: --world w.bin --dump w.bin cut w.bin short).  The
 # failure is a file size limit, its signal ignored so the write fails.

@@ -28,7 +28,7 @@
     (error "DUMP-WORLD with ~D OS threads live.~%" (%thread-count)))
   ;; False when nothing was written; the reason is on standard error,
   ;; and the old file, if any, is as it was (IO-4, IO-5).
-  (or (%dump-world (make-locative (%vref self 0)) (length self))
+  (or (%dump-world (%name-locative self) (length self))
       (error "DUMP-WORLD could not write ~S.~%" self)))
 
 ;;; Load a new world image, replacing the current one.
@@ -43,7 +43,7 @@
   (%await-ended-threads)
   (when (> (%thread-count) 1)
     (error "LOAD-WORLD with ~D OS threads live.~%" (%thread-count)))
-  (%load-world (make-locative (%vref self 0)) (length self))
+  (%load-world (%name-locative self) (length self))
   ;; Back only when the file was refused; the reason is on standard
   ;; error, and the running world goes on.
   (error "LOAD-WORLD could not load ~S.~%" self))

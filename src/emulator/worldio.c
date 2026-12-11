@@ -470,6 +470,8 @@ reoffset(ref_t baseAddr,
 }
 
 static void read_world_stream(FILE * d, const char *str);
+static bool scan_ref(FILE *d, bool binary, ref_t *r);
+static bool skip_refs(FILE *d, bool binary, size_t n);
 
 /* How many bytes are left in D from here, or -1 if it cannot be told
    (a pipe). */
@@ -559,7 +561,7 @@ bool
 world_file_loadable(const char *str)
 {
   FILE *d = fopen(str, READ_BINARY_MODE);
-  bool ok = true, binary = false;
+  bool ok = true, binary = false, gens = false;
   int c;
 
   if (d == NULL)
@@ -588,6 +590,7 @@ world_file_loadable(const char *str)
 		  str, h.format);
 	  ok = false;
 	}
+      gens = h.weak_generations == 1;
     }
   else if (c == (int)'\002' || c == (int)'\004')
     {
@@ -610,31 +613,74 @@ world_file_loadable(const char *str)
       fprintf(stderr, "error: \"%s\" is not an Oaklisp world.\n", str);
       ok = false;
     }
-  if (ok && binary)
+  /* All of it is there, the weak pointer table too: read_world exits
+     on what is not (IO-14), after the running world is freed. */
+  if (ok)
     {
-      ref_t head[4];
+      ref_t head[4], n;
+      size_t i;
 
-      if (fread(head, sizeof(ref_t), 4, d) != 4)
-	{
-	  fprintf(stderr, "error: \"%s\" is truncated.\n", str);
-	  ok = false;
-	}
-      else
-	{
-	  long left = bytes_left(d);
-
-	  if ((ssize_t)head[3] < 0
-	      || (left >= 0 && (size_t)head[3] > (size_t)left / sizeof(ref_t)))
-	    {
-	      fprintf(stderr, "error: \"%s\" claims %zu words but holds"
-		      " fewer; truncated or damaged.\n", str,
-		      (size_t)head[3]);
-	      ok = false;
-	    }
-	}
+      for (i = 0; ok && i < 4; i++)
+	ok = scan_ref(d, binary, &head[i]);
+      if (ok && ((ssize_t)head[3] < 0
+		 || !skip_refs(d, binary, (size_t)head[3])))
+	ok = false;
+      if (ok && (!scan_ref(d, binary, &n) || (ssize_t)n < 0
+		 || n >= (ref_t)INT_MAX || (intptr_t)n > WP_SLOT_LIMIT
+		 || !skip_refs(d, binary, gens ? 2 * (size_t)n : (size_t)n)))
+	ok = false;
+      if (!ok)
+	fprintf(stderr, "error: \"%s\" is truncated or damaged.\n", str);
     }
   fclose(d);
   return ok;
+}
+
+/* For world_file_loadable: read one ref of a world file, BINARY or
+   text, into *R, answering whether there was one. */
+static bool
+scan_ref(FILE *d, bool binary, ref_t *r)
+{
+  unsigned long long b;
+  int c;
+
+  if (binary)
+    return fread(r, sizeof(ref_t), 1, d) == 1;
+  if (fscanf(d, " ") < 0)
+    return false;
+  if ((c = getc(d)) != '^')
+    ungetc(c, d);
+  if (fscanf(d, "%llx", &b) != 1)
+    return false;
+  *r = (ref_t)b;
+  return true;
+}
+
+/* Skip N refs, answering whether there were as many. */
+static bool
+skip_refs(FILE *d, bool binary, size_t n)
+{
+  ref_t r;
+
+  if (binary)
+    {
+      long left = bytes_left(d);
+
+      if (left < 0)		/* not seekable: read them */
+	{
+	  while (n-- > 0)
+	    if (!scan_ref(d, true, &r))
+	      return false;
+	  return true;
+	}
+      if (n > (size_t)left / sizeof(ref_t))
+	return false;
+      return fseek(d, (long)(n * sizeof(ref_t)), SEEK_CUR) == 0;
+    }
+  while (n-- > 0)
+    if (!scan_ref(d, false, &r))
+      return false;
+  return true;
 }
 
 

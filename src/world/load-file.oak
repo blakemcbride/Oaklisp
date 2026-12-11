@@ -31,8 +31,8 @@
   (let ((first (#^string first))
 	(second (#^string second)))
     ((%stream-primitive 18)
-     (make-locative (%vref first 0)) (length first)
-     (make-locative (%vref second 0)) (length second))))
+     (%name-locative first) (length first)
+     (%name-locative second) (length second))))
 
 (let* ((load-with-ext
 	;; Return file if found and loaded, #f or error if not found
@@ -396,7 +396,7 @@
 
 (define (load-native-module file)
   (let ((file (#^string file)))
-    (unless ((%stream-primitive 15) (make-locative (%vref file 0))
+    (unless ((%stream-primitive 15) (%name-locative file)
 				    (length file))
       (error "Unable to load native module ~A." file))))
 

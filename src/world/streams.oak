@@ -194,6 +194,13 @@
   ((%stream-primitive 16) c-loc c-len so-loc so-len))
 ||#
 
+;;; A locative to the characters of the file name NAME, for the
+;;; primitives, which take its length too: an empty name has no
+;;; characters, and %VREF refused its index 0 (IO-14).
+
+(define (%name-locative name)
+  (make-locative (%vref (if (zero? (length name)) " " name) 0)))
+
 ;;; Streams that go to Unix file descriptors:
 
 (define-instance file-stream type '(fd) '())
@@ -246,7 +253,7 @@
 (add-method (open-input-file (string) self)
   (iterate aux ((filename self))
     (let ((the-fd ((%stream-primitive 3)
-		   (make-locative (%vref filename 0)) (length filename))))
+		   (%name-locative filename) (length filename))))
       (cond ((not the-fd)
 	     (aux (signal error-opening-read filename)))
 	    (else
@@ -255,7 +262,7 @@
 (add-method (open-output-file (string) self)
   (iterate aux ((filename self))
     (let ((the-fd ((%stream-primitive 4)
-		   (make-locative (%vref filename 0)) (length filename))))
+		   (%name-locative filename) (length filename))))
       (cond ((not the-fd)
 	     (aux (signal error-opening-write filename)))
 	    (else
@@ -264,7 +271,7 @@
 (add-method (open-output-file-append (string) self)
   (iterate aux ((filename self))
     (let ((the-fd ((%stream-primitive 5)
-		   (make-locative (%vref filename 0)) (length filename))))
+		   (%name-locative filename) (length filename))))
       (cond ((not the-fd)
 	     (aux (signal error-opening-append filename)))
 	    (else
@@ -273,7 +280,7 @@
 (add-method (open-output-file-ugly (string) self)
   (iterate aux ((filename self))
     (let ((the-fd ((%stream-primitive 4)
-		   (make-locative (%vref filename 0)) (length filename))))
+		   (%name-locative filename) (length filename))))
       (cond ((not the-fd)
 	     (aux (signal error-opening-write filename)))
 	    (else
@@ -282,7 +289,7 @@
 (add-method (open-output-file-append-ugly (string) self)
   (iterate aux ((filename self))
     (let ((the-fd ((%stream-primitive 5)
-		   (make-locative (%vref filename 0)) (length filename))))
+		   (%name-locative filename) (length filename))))
       (cond ((not the-fd)
 	     (aux (signal error-opening-append filename)))
 	    (else
@@ -401,7 +408,7 @@
 
   (add-method ((setter cwd) (string) self)
     (iterate aux ((filename self))
-      (cond (((%stream-primitive 13) (make-locative (%vref filename 0))
+      (cond (((%stream-primitive 13) (%name-locative filename)
 				     (length filename))
 	     (set! the-cwd filename)
 	     #t)

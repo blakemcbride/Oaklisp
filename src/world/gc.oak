@@ -36,10 +36,11 @@
     (%dump-world str-loc len)))
 
 ;;; Load a new world image, replacing the current one.
-;;; The VM restarts with the new world; this call never returns.
+;;; The VM restarts with the new world; this call returns, with #f, only
+;;; when the file is refused.
 
 (define-constant %load-world
-  (add-method ((make-open-coded-operation '((load-world)) 2 0)
+  (add-method ((make-open-coded-operation '((load-world)) 2 1)
 	       (object) str-loc len)
     (%load-world str-loc len)))
 

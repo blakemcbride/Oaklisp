@@ -1903,7 +1903,7 @@
 	       (emit "if (oak_rt_dump_world(&sp)) ;")
 	       (trap-resume op 2))
 	      ((load-world)
-	       ;; 1: loaded; 2: refused, the arguments popped (IO-5);
+	       ;; 1: loaded; 2: refused, #f for the arguments (IO-5);
 	       ;; 0: the trap.
 	       (emit "ON_NEED(1);")
 	       (emit "x = (ref_t)oak_rt_load_world(&sp);")
@@ -2355,8 +2355,8 @@
   (let ((c-file (#^string c-file))
 	(so-file (#^string so-file)))
     ((%stream-primitive 16)
-     (make-locative (%vref c-file 0)) (length c-file)
-     (make-locative (%vref so-file 0)) (length so-file))))
+     (%name-locative c-file) (length c-file)
+     (%name-locative so-file) (length so-file))))
 
 ;;; Compile FILE-NAME.oak into FILE-NAME.oa, with natively compiled
 ;;; code in FILE-NAME.so (beside the .oa, wherever --outdir puts it).

@@ -56,9 +56,14 @@ Example:
 " (bytecode-architecture-name host-architecture))
 		 (exit 0)))
 
+    ;; Every form in X, not just the first (IO-14).
     ("eval" 1 ,(lambda (x)
-		 (eval (read (make string-input-stream x))
-		       #*current-locale)))
+		 (let ((s (make string-input-stream x)))
+		   (iterate aux ((value #f))
+		     (let ((form (read s)))
+		       (if (eq? form the-eof-token)
+			   value
+			   (aux (eval form #*current-locale))))))))
 
     ("load" 1 ,(lambda (x)
 		 (load x #*current-locale)))

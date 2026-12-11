@@ -447,6 +447,15 @@
 	 (list (eq? (object-unhash h) m) (= h (object-hash m))))
        '(#t #t))
 
+;;; IO-14: an empty file name was refused by %VREF instead of the file
+;;; system; --eval read only the first of its forms (regress.test).
+(check "IO-14: an empty file name"
+       (map (lambda (thunk) (number? (subsequence? "\"\"" (rg-report thunk))))
+	    (list (lambda () (open-input-file ""))
+		  (lambda () (open-output-file ""))
+		  (lambda () (load ""))))
+       '(#t #t #t))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"
