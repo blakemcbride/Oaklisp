@@ -348,12 +348,14 @@ loc_touch0(ref_t r, bool warn_if_unmoved)
 	    }
 	  *p = new_r;		/* Record the transportation. */
 
-	  /* Put the right value in the new cell. */
+	  /* Put the right value in the new cell: where the object it
+	     refers to has gone.  One that hasn't gone anywhere only an
+	     e_bp led to, whose method is done with it (LOC_TOUCH_PTR_QUIET
+	     below), so the cell is only a place for e_bp to point. */
 
-	  *new_place =
-	    TAG_IS(r1, PTR_TAG) && (p = REF_TO_PTR(r1), OLD_PTR(p))
-	    ? *p | 1 : r1;
-	  /* ? PTR_TO_REF(REF_TO_PTR(*p)) : r1; */
+	  if (TAG_IS(r1, PTR_TAG) && (p = REF_TO_PTR(r1), OLD_PTR(p)))
+	    r1 = TAG_IS(*p, LOC_TAG) ? *p | 1 : INT_TO_REF(0);
+	  *new_place = r1;
 
 	  loc_transport_count += 1;
 
@@ -539,6 +541,12 @@ gc_top:
 #else
   old_taken = free_point - new_space.start;
   old_spatic_taken = spatic.size;
+  /* A method's bp, when its type has no instance variables, is one
+     word past the receiver (kernel1-maketype.oak), and so this word,
+     which nothing has written yet, when that was allocated last: give
+     the locative something to lead to (GC-9).  There is always room,
+     as an allocation that would leave none collects first. */
+  *free_point = INT_TO_REF(0);
   old_space = new_space;
 
   if (trace_gc > 2)

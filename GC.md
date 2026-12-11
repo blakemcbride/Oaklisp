@@ -91,7 +91,11 @@ variables of its own is placed at the end, so a method on one has bp
 one past its receiver, on the next object; the mark takes that for a
 locative to the next object and keeps it, which costs at most a dead
 object kept for a cycle, since the method reaches nothing through
-bp.  When the free list for a request's size class is
+bp.  The copying collector follows such a bp too, when it compacts the
+heap for a dump as much as when it is the collector: the word after an
+object must therefore always be a ref, and a collection begins by
+storing a fixnum there where nothing has been allocated yet (`gc`,
+`ms_evacuate_begin`).  When the free list for a request's size class is
 empty, `ms_free_list_alloc` splits an entry of a larger class (whose
 end lies behind the lazy sweep's cursor) rather than collecting.
 

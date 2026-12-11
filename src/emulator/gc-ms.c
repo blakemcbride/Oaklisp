@@ -4028,8 +4028,17 @@ ms_evacuate_begin(bool full)
 	need = 1;
     chunks = (need + MS_REGION_WORDS - 1) / MS_REGION_WORDS;
     /* The world is stopped: the TLABs' tails are zeroed, and the
-       copying collector reads objects by their types. */
+       copying collector reads objects by their types.  It can be led
+       to the word after an object too, by a method's bp (GC-9), so
+       that has to be a ref wherever an object can end: another
+       object's first word, a free run's (a pointer to the next, which
+       passes for a fixnum), a TLAB's tail, or the first word of a
+       region's virgin tail, which an emptied region's old contents
+       are in. */
     ms_tlab_retire_all();
+    for (ms_region_t *r = ms_regions; r; r = r->next)
+	if (r->top < r->end)
+	    *r->top = INT_TO_REF(0);
     mem = ms_map_aligned(chunks * MS_REGION_BYTES);
     if (mem == NULL)
 	ms_fatal("cannot map the dump compaction's destination",
