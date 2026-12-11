@@ -78,6 +78,13 @@ done
 rm -f dump-threads.oak dump-threads.out dump-threads.bin
 echo "dumps with threads running pass"
 
+# DUMP-WORLD right after the last thread has been joined (TH-15: the
+# thread was still on its way out, and the dump was refused).
+out=$(oak -- --eval '(dotimes (i 5) (thread-join (make-thread (lambda () i))) (dump-world "joined.bin"))' \
+	--exit 2>&1) || { echo "$out"; fail "DUMP-WORLD after a join"; }
+rm -f joined.bin
+echo "dumps after joins pass"
+
 # A throw out of a future's body, with a scheduler thread to compute it:
 # the forcer's own throw when the forcer computes it, else the future's
 # error (TH-14: it hung, or ended the program).

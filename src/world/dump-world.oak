@@ -23,6 +23,7 @@
 
 (add-method (dump-world (string) self)
   ;; Only the dumping thread's state would be in the image.
+  (%await-ended-threads)
   (when (> (%thread-count) 1)
     (error "DUMP-WORLD with ~D OS threads live.~%" (%thread-count)))
   ;; False when nothing was written; the reason is on standard error,
@@ -39,6 +40,7 @@
 
 (add-method (load-world (string) self)
   ;; The other threads would go on running in the discarded heap.
+  (%await-ended-threads)
   (when (> (%thread-count) 1)
     (error "LOAD-WORLD with ~D OS threads live.~%" (%thread-count)))
   (%load-world (make-locative (%vref self 0)) (length self))

@@ -1162,6 +1162,29 @@
 	     (%guard lock (lambda () (set! waiters (delq me waiters))))
 	     (if (or (eq? state 'done) (eq? state 'failed)) (wait ms) #f))))))
 
+;;; A thread that has ended, and has been joined, still takes a moment
+;;; to be gone, and %THREAD-COUNT counts it until then: DUMP-WORLD and
+;;; LOAD-WORLD, which need to be alone, wait here while there are more
+;;; threads than say that they run -- for a second at most, there being
+;;; other ways to start one.  (It can't be waited for in THREAD-JOIN,
+;;; which says nothing of one that isn't joined.)
+(define (%await-ended-threads)
+  (iterate wait ((tries 200))
+    (when (and (> (%thread-count) (%running-thread-count))
+	       (positive? tries))
+      (thread-sleep 5)
+      (wait (- tries 1)))))
+
+(define (%running-thread-count)
+  (if *threads*
+      (%guard *threads-mutex*
+	      (lambda ()
+		(iterate next ((l (#^list-type *threads*)) (n 0))
+		  (cond ((null? l) n)
+			((thread-alive? (cdar l)) (next (cdr l) (+ n 1)))
+			(else (next (cdr l) n))))))
+      1))
+
 ;;; Condition variables, for use with a mutex: CONDITION-WAIT gives
 ;;; the mutex up, parks until notified (or for a timeout, in
 ;;; milliseconds), and takes the mutex again before returning #t
