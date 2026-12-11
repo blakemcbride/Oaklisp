@@ -43,6 +43,11 @@ ALLOAFILESNONGEN += $(MISCFILES)
 ALLOAFILESNONGEN += $(COMPFILES)
 ALLOAFILESNONGEN += $(EXPORTFILES)
 
+# A step that fails leaves nothing behind for the next make to take for
+# finished: a world is dumped, and is newer than what it is made of,
+# though a file that was to be loaded into it did not load (BD-1).
+.DELETE_ON_ERROR:
+
 # Bootstrapping.  Oaklisp is written in Oaklisp, so compiling the
 # sources to bytecode and linking the cold world (tool.oak, the
 # Oaklisp linker) need a running Oaklisp, or a stand-in for one: the
