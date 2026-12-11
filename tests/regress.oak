@@ -503,6 +503,31 @@
 	     (subseq (vector 1 2 3) 1 2) (quotient (expt 10 40) (expt 10 38)))
        (list 3 6 (vector) (vector 2 3) 100))
 
+;;; LIB-17: the reader took any radix, signaled unknown # macros in
+;;; skipped text, printed (UNQUOTE @FOO) as what reads as splicing, and
+;;; read the end of the file forever when an error handler returned.
+(define (rg-lib17-read str) (read (make string-input-stream str)))
+(check "LIB-17: #nR's radix"
+       (map (lambda (s) (rg-caught (lambda () (rg-lib17-read s))))
+	    '("#1R0" "#37R1" "#2R1" "#36RZ"))
+       '(caught caught returned returned))
+(check "LIB-17: skipped text"
+       (rg-lib17-read "(#+rg-nosuch #<bar> 7 #;#<baz> 8 #+rg-nosuch #[nosuch 1] 9)")
+       '(7 8 9))
+(check "LIB-17: (UNQUOTE @FOO) reads back"
+       (let ((x (list 'unquote (intern "@FOO"))))
+	 (equal? (rg-lib17-read (format #f "~S" x)) x))
+       #t)
+(check "LIB-17: a handler's value at the end of the file"
+       (map (lambda (s)
+	      (bind-error-handler (general-error (lambda (e) 7))
+		(rg-lib17-read s)))
+	    '("(a" "(a . " "ab\\"))
+       '(7 7 7))
+(check "LIB-17: a sequence of non-characters to read"
+       (rg-caught (lambda () (read (make string-input-stream '(#\( 1 #\))))))
+       'caught)
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

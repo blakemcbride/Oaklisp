@@ -70,7 +70,13 @@
 (add-method (really-read-char (string-input-stream the-string index len) self)
   (if (= index len)
       the-eof-token
-      (block0 (nth the-string index)
-	      (set! index (+ index 1)))))
+      (let ((c (nth the-string index)))
+	;; Any sequence, but the reader indexes its table by what it
+	;; reads unchecked: a non-character read anything at all (LIB-17).
+	(unless (eq? (get-type c) character)
+	  (error "~S, the element ~D of ~S, is not a character to read."
+		 c index the-string))
+	(set! index (+ index 1))
+	c)))
 
 ;;; eof

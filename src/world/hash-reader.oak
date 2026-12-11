@@ -25,7 +25,9 @@
 (define-instance hash-macro-chars simple-vector 256)
 
 (define (errorful-hash-macro-reader stream char arg)
-  (signal unknown-#-macro char arg)
+  ;; Text skipped by #+, #- or #; is no error (LIB-17).
+  (unless #*read-suppress
+    (signal unknown-#-macro char arg))
   the-unread-object)
 
 (dotimes (c 256)
@@ -48,7 +50,8 @@
 	      (let ((p (nth hash-macro-chars (#^number c))))
 		(cond (p (p stream c i))
 		      (else
-		       (signal unknown-#-macro i c)
+		       (unless #*read-suppress
+			 (signal unknown-#-macro i c))
 		       the-unread-object)))))))))
 
 (define (define-hash-macro-char char func)
@@ -184,8 +187,12 @@
     (iterate aux ((arg arg))
       (cond ((null? arg)
 	     (aux (signal must-have-#-arg char arg)))
+	    ;; #1R0 was 0 and #99RZZ 3500 (LIB-17).
+	    ((and (or (< arg 2) (> arg 36)) (not #*read-suppress))
+	     (read-error-signal "#~DR: a radix is from 2 to 36." arg))
 	    (else
-	     (read-radix-number stream arg (format #f "#~DR" arg)))))))
+	     (read-radix-number stream (max 2 (min arg 36))
+				(format #f "#~DR" arg)))))))
 
 (define-hash-macro-char #\(
   (lambda (stream char arg)
@@ -266,6 +273,10 @@
 	     =>
 	     (lambda (op)
 	       (op char arg selector stream)))
+	    ;; Skipped, it is the datum skipped.
+	    (#*read-suppress
+	     (read-until #\] #f stream)
+	     '())
 	    (else
 	     (block0
 	      (read-cerror "Return a value."

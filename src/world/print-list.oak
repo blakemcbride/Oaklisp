@@ -75,6 +75,13 @@
 		      (pair? (cdr self))
 		      (null? (cddr self)))
 		 (write-char stream #\,)
+		 ;; ,@FOO would read back as UNQUOTE-SPLICING of FOO (LIB-17).
+		 (let ((x (cadr self)))
+		   (when (and (symbol? x)
+			      (let ((s (#^string x)))
+				(and (not (zero? (length s)))
+				     (eq? (nth s 0) #\@))))
+		     (write-char stream #\space)))
 		 (print (cadr self) stream))
 		(else
 		 (write-char stream #\()

@@ -140,9 +140,10 @@
 	     ( (read-escaped c r-charlist)
 	       ;; We just read an escape character, so the next one is
 	       ;; accepted literally.
-	       (when (eq? c the-eof-token)
-		 (signal eof-after-slash (#^string (reverse r-charlist))))
-	       (simple-symbol (read-char stream) (cons c r-charlist) #t) )
+	       ;; A handler's value is the token's (LIB-17).
+	       (if (eq? c the-eof-token)
+		   (signal eof-after-slash (#^string (reverse r-charlist)))
+		   (simple-symbol (read-char stream) (cons c r-charlist) #t)) )
 
 	     ( (no-denominator c r-charlist)
 	       ;; A '/' with no digits after it.  Reading it as a symbol

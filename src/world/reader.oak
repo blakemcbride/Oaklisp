@@ -119,9 +119,10 @@
 			   ((eq? x the-dot-token)
 			    (signal dot-in-list-end list-top '())
 			    (aux))
+			   ;; A handler's value is the list's: going on
+			   ;; read the end of file again, forever (LIB-17).
 			   ((eq? x the-eof-token)
-			    (signal eof-in-list-end list-top '())
-			    (aux))
+			    (signal eof-in-list-end list-top '()))
 			   (else
 			    (iterate aux ()
 			      (skip-whitespace stream)
@@ -141,8 +142,7 @@
 		 (signal illegal-dot-in-list list-top closing-delimiter)
 		 (aux list-top list-ending))))
 	      ((eq? x the-eof-token)
-	       (signal eof-reading-until list-top closing-delimiter)
-	       (aux list-top list-ending))
+	       (signal eof-reading-until list-top closing-delimiter))
 	      (else
 	       (let ((nl (cons x nil)))
 		 (cond ((null? list-top)
