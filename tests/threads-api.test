@@ -136,6 +136,32 @@ blocking "$OAKLISP" --batch --size-heap 64 --world "$OAKWORLD" -- \
   --locale system-locale --load "$testdir/thread-blocking" --exit
 echo "collections with a thread blocked pass"
 
+# Nor does the exit wait for a thread blocked reading, or opening a
+# FIFO, and what other threads have written still goes out (TH-21: it
+# hung until something came to read).
+cat > leave.oak <<'EOF'
+(define out (open-output-file "leave.txt"))
+(format out "written~%")
+(make-thread (lambda () (read-char standard-input)))
+(make-thread (lambda () (open-input-file "leave.other")))
+(thread-sleep 200)
+(format #t "~&leaving~%")
+EOF
+leaving() {
+  rm -f leave.in leave.other leave.txt
+  mkfifo leave.in leave.other || { echo "no FIFOs; exit leg skipped"; return; }
+  sleep 120 > leave.in &
+  pid=$!
+  limit 30 "$@" < leave.in > leave.out 2>&1
+  rc=$?
+  kill $pid; wait $pid 2>/dev/null
+  test $rc = 0 && grep -q '^leaving' leave.out && grep -q '^written' leave.txt \
+    || { tail -5 leave.out; fail "exit with threads blocked: $1: exit $rc"; }
+}
+leaving "$OAKLISP" --batch --world "$OAKWORLD" -- --locale system-locale \
+  --load leave --exit
+echo "exits with a thread blocked pass"
+
 # And in an executable, whose streams are native code.
 if test -f "$top_builddir/src/world/native/liboaknat.a"; then
   cp "$testdir/thread-blocking.oak" .
@@ -143,7 +169,10 @@ if test -f "$top_builddir/src/world/native/liboaknat.a"; then
     || { cat oakc.log; fail "oakc failed for thread-blocking.oak"; }
   OAKLISP_OPTIONS='--size-heap 64'; export OAKLISP_OPTIONS
   blocking ./blocking-x
-  echo "collections with a thread blocked pass in an executable"
+  "$top_builddir/oakc" --locale system-locale leave.oak -o leave-x >oakc.log 2>&1 \
+    || { cat oakc.log; fail "oakc failed for leave.oak"; }
+  leaving ./leave-x
+  echo "collections and exits with a thread blocked pass in an executable"
 else
   echo "no native runtime; the executable's leg skipped"
 fi

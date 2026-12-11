@@ -381,13 +381,13 @@ loop(ref_t initial_tos)
 	if (val_buffer_count < 1 || val_buffer_count > value_stack.size) {
 	  fprintf(stderr, "vm error: val_buffer_count = %ld\n",
 		  val_buffer_count);
-	  exit(EXIT_FAILURE);
+	  oak_exit(EXIT_FAILURE);
 	}
 	/* Should this be a zero ??? */
 	if (cxt_buffer_count < 0 || cxt_buffer_count > context_stack.size) {
 	  fprintf(stderr, "vm error: cxt_buffer_count = %ld\n",
 		  cxt_buffer_count);
-	  exit(1);
+	  oak_exit(1);
 	}
       }
 #endif
@@ -1469,7 +1469,7 @@ loop(ref_t initial_tos)
 		     "Illegal argless instruction %d.\n", arg_field);
 	      UNLOCALIZE_ALL();
 	      maybe_dump_world(333);
-	      exit(EXIT_FAILURE);
+	      oak_exit(EXIT_FAILURE);
 	    }
 
 	}
@@ -1483,7 +1483,7 @@ loop(ref_t initial_tos)
 	      fprintf(stderr,
 		      "Error (vm interpreter): Internal error "
 		      "file: %s line: %d\n", __FILE__, __LINE__);
-	      exit(EXIT_FAILURE);
+	      oak_exit(EXIT_FAILURE);
 #endif
 	    case 1:		/* HALT n */
 	      {
@@ -1491,7 +1491,7 @@ loop(ref_t initial_tos)
 
 		UNLOCALIZE_ALL();
 		maybe_dump_world(halt_code);
-		exit(halt_code);
+		oak_exit(halt_code);
 	      }
 
 	    case 2:		/* LOG-OP log-spec */
@@ -2109,7 +2109,8 @@ loop(ref_t initial_tos)
 		    BLOCKING(fd = fopen(s,
 					arg_field == 3 ? READ_MODE :
 					arg_field == 4 ? WRITE_MODE :
-					APPEND_MODE));
+					APPEND_MODE);
+			     oak_stream_opened(fd, arg_field != 3));
 		    free(s);
 		    PEEKVAL() = ((fd == NULL) ? e_false : file_to_ref(fd));
 		  }
@@ -2120,7 +2121,7 @@ loop(ref_t initial_tos)
 		    FILE *fd = ref_to_file(PEEKVAL());
 		    int r;
 
-		    BLOCKING(r = fclose(fd));
+		    BLOCKING(oak_stream_closing(fd); r = fclose(fd));
 		    PEEKVAL() = BOOL_TO_REF(r != EOF);
 		  }
 		  GOTO_TOP;
@@ -2398,7 +2399,7 @@ loop(ref_t initial_tos)
 			 arg_field);
 		  UNLOCALIZE_ALL();
 		  maybe_dump_world(333);
-		  exit(EXIT_FAILURE);
+		  oak_exit(EXIT_FAILURE);
 		  GOTO_TOP;
 		}
 
@@ -2507,7 +2508,7 @@ loop(ref_t initial_tos)
 		      {
 			fprintf(stderr, "Fatal error (vm): this world needs "
 				"its native modules (--native-module).\n");
-			exit(EXIT_FAILURE);
+			oak_exit(EXIT_FAILURE);
 		      }
 		    TRAP0(0);
 		  }
@@ -2531,7 +2532,7 @@ loop(ref_t initial_tos)
 		     "Illegal parametric instruction %d\n", op_field);
 	      UNLOCALIZE_ALL();
 	      maybe_dump_world(333);
-	      exit(EXIT_FAILURE);
+	      oak_exit(EXIT_FAILURE);
 	    }
 	}
     }

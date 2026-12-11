@@ -139,7 +139,7 @@ init_weakpointer_tables(void)
   if (wp_gens == NULL)
     {
       fprintf(stderr, "\nERROR: no memory for the weak pointer table.\n");
-      exit(EXIT_FAILURE);
+      oak_exit(EXIT_FAILURE);
     }
   wp_hashtable =
     (wp_hashtable_entry *) xmalloc(sizeof(wp_hashtable_entry)
@@ -204,7 +204,7 @@ enter_wp(ref_t r, ref_t wp)
   fprintf(stderr,
 	  "\nFatal error: the weak pointer hash table is full"
 	  " (%d entries).\n", wp_hashtable_size);
-  exit(EXIT_FAILURE);
+  oak_exit(EXIT_FAILURE);
 }
 
 
@@ -279,7 +279,7 @@ grow_wp_tables(int needed)
       fprintf(stderr,
 	      "\nFatal error: too many weak pointers (%d requested, at most"
 	      " %ld).\n", needed, (long)WP_SLOT_LIMIT);
-      exit(EXIT_FAILURE);
+      oak_exit(EXIT_FAILURE);
     }
   if (new_table_size < 1)
     new_table_size = 3000;
@@ -290,7 +290,7 @@ grow_wp_tables(int needed)
 	  fprintf(stderr,
 		  "\nFatal error: too many weak pointers (%d requested).\n",
 		  needed);
-	  exit(EXIT_FAILURE);
+	  oak_exit(EXIT_FAILURE);
 	}
       new_table_size *= 2;
     }
@@ -313,7 +313,7 @@ grow_wp_tables(int needed)
       fprintf(stderr,
 	      "\nERROR: unable to grow the weak pointer table to %d entries.\n",
 	      new_table_size);
-      exit(EXIT_FAILURE);
+      oak_exit(EXIT_FAILURE);
     }
   if (wp_table != NULL)
     {
@@ -350,7 +350,7 @@ grow_wp_tables(int needed)
       fprintf(stderr,
 	      "\nERROR: unable to grow the weak pointer hash table to"
 	      " %d entries.\n", new_hashtable_size);
-      exit(EXIT_FAILURE);
+      oak_exit(EXIT_FAILURE);
     }
   wp_hashtable = new_hashtable;
   wp_hashtable_size = new_hashtable_size;

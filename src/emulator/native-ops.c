@@ -433,7 +433,8 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
 	  printf("About to open '%s'.\n", s);
 	/* A FIFO's open waits for the other end. */
 	RT_BLOCKING(fd = fopen(s, n == 3 ? READ_MODE :
-			       n == 4 ? WRITE_MODE : APPEND_MODE));
+			       n == 4 ? WRITE_MODE : APPEND_MODE);
+		    oak_stream_opened(fd, n != 3));
 	free(s);
 	sp -= 1;
 	sp[0] = (fd == NULL) ? e_false : file_to_ref(fd);
@@ -445,7 +446,7 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
 	FILE *fd = ref_to_file(sp[0]);
 	int r;
 
-	RT_BLOCKING(r = fclose(fd));
+	RT_BLOCKING(oak_stream_closing(fd); r = fclose(fd));
 	sp[0] = BOOL_TO_REF(r != EOF);
       }
       break;
@@ -657,7 +658,7 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
     default:
       fprintf(stderr, "\nError (native code): bad stream primitive %u.\n", n);
       maybe_dump_world(333);
-      exit(EXIT_FAILURE);
+      oak_exit(EXIT_FAILURE);
     }
   *spp = sp;
   return -1;
@@ -858,7 +859,7 @@ void
 oak_rt_halt(int code)
 {
   maybe_dump_world(code);
-  exit(code);
+  oak_exit(code);
 }
 
 bool
@@ -1196,7 +1197,7 @@ oak_native_run(void)
     {
       fprintf(stderr, "Fatal error (native run): the boot code is not "
 	      "native.\n");
-      exit(EXIT_FAILURE);
+      oak_exit(EXIT_FAILURE);
     }
   e_pc = CODE_SEG_FIRST_INSTR(e_code_segment) + 1;
   run_loop(fn, 0);
@@ -1254,7 +1255,7 @@ run_loop(oak_native_fn fn, unsigned k)
 		default:
 		  fprintf(stderr, "Fatal error (native run): the trap "
 			  "operation cannot be called.\n");
-		  exit(EXIT_FAILURE);
+		  oak_exit(EXIT_FAILURE);
 		}
 	    }
 	  if (run_pending())
@@ -1320,6 +1321,6 @@ run_loop(oak_native_fn fn, unsigned k)
       fprintf(stderr, "  method ");
       printref(stderr, e_current_method);
       fprintf(stderr, "\n");
-      exit(EXIT_FAILURE);
+      oak_exit(EXIT_FAILURE);
     }
 }

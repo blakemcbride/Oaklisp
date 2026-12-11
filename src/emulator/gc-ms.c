@@ -180,7 +180,7 @@ ms_fatal(const char *what, size_t words)
 {
     fprintf(stderr, "\nFatal error: %s (%zu words; %zu words mapped in %zu"
 	    " regions).\n", what, words, ms_mapped, ms_nregions);
-    exit(EXIT_FAILURE);
+    oak_exit(EXIT_FAILURE);
 }
 
 /* BYTES of memory aligned to the chunk size, zeroed, or NULL. */
@@ -1345,7 +1345,7 @@ satb_room(ref_t **bufp, size_t count, size_t *sizep)
 	fprintf(stderr,
 		"\nFatal error: out of memory growing a GC write barrier"
 		" buffer to %zu entries.\n", new_size);
-	exit(EXIT_FAILURE);
+	oak_exit(EXIT_FAILURE);
     }
     *bufp = bigger;
     *sizep = new_size;
@@ -1523,7 +1523,7 @@ ms_gc_thread_start_locked(void)
 	return;
     if (oak_thread_create(&t, ms_gc_thread_main, NULL) != 0) {
 	fprintf(stderr, "\nFatal error: cannot start the GC thread.\n");
-	exit(EXIT_FAILURE);
+	oak_exit(EXIT_FAILURE);
     }
     gc_thread_started = true;
 }
@@ -1948,7 +1948,7 @@ ms_record_transport(ref_t *new_place)
 	    deferred_objstarts, deferred_cap * sizeof(ref_t *));
 	if (!deferred_objstarts) {
 	    fprintf(stderr, "gc-ms: deferred objstart realloc failed\n");
-	    exit(EXIT_FAILURE);
+	    oak_exit(EXIT_FAILURE);
 	}
     }
     deferred_objstarts[deferred_count++] = new_place;
@@ -2096,7 +2096,7 @@ mark_stack_push(ref_t *obj)
 				       mark_stack_size * sizeof(ref_t *));
 	if (!mark_stack) {
 	    fprintf(stderr, "gc-ms: mark stack realloc failed\n");
-	    exit(EXIT_FAILURE);
+	    oak_exit(EXIT_FAILURE);
 	}
     }
     mark_stack[mark_stack_top++] = obj;
@@ -2283,7 +2283,7 @@ ms_worker_push_raw(ms_worker_t *w, ref_t *obj)
 	w->stack = (ref_t **)realloc(w->stack, w->size * sizeof(ref_t *));
 	if (!w->stack) {
 	    fprintf(stderr, "gc-ms: mark stack realloc failed\n");
-	    exit(EXIT_FAILURE);
+	    oak_exit(EXIT_FAILURE);
 	}
     }
     w->stack[w->top++] = obj;
@@ -3414,7 +3414,7 @@ ms_weak_read_window(size_t i)
 
 		if (g == NULL) {
 		    fprintf(stderr, "Fatal error: out of memory for weak reads.\n");
-		    exit(EXIT_FAILURE);
+		    oak_exit(EXIT_FAILURE);
 		}
 		ms_weak_grey = g;
 		ms_weak_grey_size = n;

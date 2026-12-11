@@ -55,7 +55,7 @@ oak_native_module_pending(const char *path)
       if (pending_modules == NULL)
 	{
 	  fprintf(stderr, "Out of memory noting --native-module options.\n");
-	  exit(EXIT_FAILURE);
+	  oak_exit(EXIT_FAILURE);
 	}
     }
   pending_modules[pending_module_count++] = path;
@@ -68,7 +68,7 @@ oak_load_pending_native_modules(void)
 
   for (i = 0; i < pending_module_count; i++)
     if (!oak_native_load(pending_modules[i]))
-      exit(EXIT_FAILURE);
+      oak_exit(EXIT_FAILURE);
 }
 
 #ifdef HAVE_DLOPEN
@@ -172,7 +172,7 @@ register_function(const char *name, oak_native_fn fn)
 	{
 	  fprintf(stderr, "Fatal error (vm): out of memory "
 		  "registering native functions.\n");
-	  exit(EXIT_FAILURE);
+	  oak_exit(EXIT_FAILURE);
 	}
     }
   if (native_count % OAK_NATIVE_FN_CHUNK == 0)
@@ -184,7 +184,7 @@ register_function(const char *name, oak_native_fn fn)
 	  fprintf(stderr, "Fatal error (vm): more than %lu native "
 		  "functions.\n",
 		  (unsigned long)OAK_NATIVE_FN_CHUNK * OAK_NATIVE_FN_CHUNKS);
-	  exit(EXIT_FAILURE);
+	  oak_exit(EXIT_FAILURE);
 	}
       oak_native_fn_chunks[chunk] =
 	xmalloc(OAK_NATIVE_FN_CHUNK * sizeof(oak_native_fn));
@@ -454,7 +454,7 @@ oak_native_register(const void *module_info)
 	    {
 	      fprintf(stderr, "Fatal error (vm): out of memory "
 		      "registering native call sites.\n");
-	      exit(EXIT_FAILURE);
+	      oak_exit(EXIT_FAILURE);
 	    }
 	}
       site_modules[site_module_count++] = m;
@@ -781,7 +781,7 @@ oak_native_bad_resume(unsigned k)
 {
   fprintf(stderr, "Fatal error (vm): native function entered at "
 	  "unknown resume point %u.\n", k);
-  exit(EXIT_FAILURE);
+  oak_exit(EXIT_FAILURE);
 }
 
 /* Never called: the target of a direct call whose guard is the
@@ -791,5 +791,5 @@ oak_native_dead(unsigned k)
 {
   (void)k;
   fprintf(stderr, "Fatal error (vm): a dead direct call ran.\n");
-  exit(EXIT_FAILURE);
+  oak_exit(EXIT_FAILURE);
 }

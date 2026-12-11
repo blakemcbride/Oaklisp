@@ -256,7 +256,7 @@ gc_touch0(ref_t r)
 		printref(stderr, r);
 		fprintf(stderr,
 			".\n; This indicates a bug in the garbage collector.\n");
-		exit(EXIT_FAILURE);
+		oak_exit(EXIT_FAILURE);
 	      }
 	    for (i = 0; i < len; i++, p0++, q0++)
 	      {
@@ -344,7 +344,7 @@ loc_touch0(ref_t r, bool warn_if_unmoved)
 	      printref(stderr, r);
 	      fprintf(stderr,
 		      ".\n; This indicates a bug in the garbage collector.\n");
-	      exit(EXIT_FAILURE);
+	      oak_exit(EXIT_FAILURE);
 	    }
 	  *p = new_r;		/* Record the transportation. */
 
@@ -838,7 +838,7 @@ gc_top:
 		fprintf(stderr,
 			"\nFatal GC error:"
 			"Essential new space size exceeds maximum allowable.\n");
-		exit(EXIT_FAILURE);
+		oak_exit(EXIT_FAILURE);
 	      }
 #endif
 	    reason = "immediate new space expansion necessity";

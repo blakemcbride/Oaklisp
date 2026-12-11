@@ -70,7 +70,7 @@ stack_underflow(oakstack * stack_p, int n)
 #endif
 
   fflush(stderr);
-  exit(EXIT_FAILURE);
+  oak_exit(EXIT_FAILURE);
 }
 
 
@@ -150,7 +150,7 @@ stack_overunflush(oakstack * stack_p, long wanted)
 	  "Fatal error (vm): unflush of %ld values into a %d value stack "
 	  "buffer.\n", wanted, stack_p->size);
   fflush(stderr);
-  exit(EXIT_FAILURE);
+  oak_exit(EXIT_FAILURE);
 }
 
 

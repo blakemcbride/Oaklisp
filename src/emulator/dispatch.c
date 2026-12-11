@@ -163,7 +163,7 @@ find_method_type_pair(ref_t op,
 		  fprintf(stderr, "\nERROR: out of memory while searching"
 			  " a type hierarchy %lu levels deep.\n",
 			  (unsigned long)later_size);
-		  exit(EXIT_FAILURE);
+		  oak_exit(EXIT_FAILURE);
 		}
 	    }
 	  later_lists = bigger;

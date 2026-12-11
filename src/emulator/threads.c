@@ -21,6 +21,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <setjmp.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include "threads.h"
 #include "xmalloc.h"
 #include "stacks.h"
@@ -39,6 +42,8 @@ oak_mutex_t alloc_lock = OAK_MUTEX_INITIALIZER;
 oak_mutex_t index_lock = OAK_MUTEX_INITIALIZER;
 /* DUMP-WORLD and LOAD-WORLD, in the interpreter and in native code. */
 oak_mutex_t dump_lock = OAK_MUTEX_INITIALIZER;
+/* The list of open streams (oak_exit). */
+static oak_mutex_t streams_lock = OAK_MUTEX_INITIALIZER;
 /* Something for the mutators to do at their next safepoint
    (wait_for_gc): stop for a stop-the-world pause (gc_stw), or with
    the mark-sweep collector take part in a handshake round
@@ -122,6 +127,7 @@ oak_threads_system_init(void)
       oak_mutex_init(&wp_lock);
       oak_mutex_init(&dump_lock);
       oak_mutex_init(&park_init_lock);
+      oak_mutex_init(&streams_lock);
     }
 #endif
 #ifdef USE_MARK_SWEEP
@@ -142,6 +148,9 @@ oak_thread0_init(void)
 
   oak_threads_system_init();
   oak_tls_create(&index_key, free_registers);
+  oak_stream_opened(stdin, false);
+  oak_stream_opened(stdout, true);
+  oak_stream_opened(stderr, true);
   my_index_p = (int *)malloc(sizeof (int));
   if (my_index_p == NULL) {
     fprintf(stderr, "Out of memory starting the main thread.\n");
@@ -186,6 +195,77 @@ oak_thread_blocking_end(void)
   oak_mutex_lock(&gc_lock);
   GC_READY_CLEAR(oak_thread_index_var);
   oak_mutex_unlock(&gc_lock);
+}
+
+/* The open streams (threads.h). */
+typedef struct open_stream {
+  FILE *f;
+  bool output;
+  struct open_stream *next;
+} open_stream_t;
+
+static open_stream_t *open_streams = NULL;
+
+void
+oak_stream_opened(FILE *f, bool output)
+{
+  open_stream_t *s;
+
+  if (f == NULL)
+    return;
+  s = xmalloc(sizeof(open_stream_t));
+  s->f = f;
+  s->output = output;
+  oak_mutex_lock(&streams_lock);
+  s->next = open_streams;
+  open_streams = s;
+  oak_mutex_unlock(&streams_lock);
+}
+
+void
+oak_stream_closing(FILE *f)
+{
+  open_stream_t **p, *s = NULL;
+
+  oak_mutex_lock(&streams_lock);
+  for (p = &open_streams; *p != NULL; p = &(*p)->next)
+    if ((*p)->f == f)
+      {
+	s = *p;
+	*p = s->next;
+	break;
+      }
+  oak_mutex_unlock(&streams_lock);
+  free(s);
+}
+
+void
+oak_exit(int code)
+{
+#ifndef _WIN32
+  open_stream_t *s;
+  bool busy = false;
+
+  /* Never unlocked: no stream is opened or closed from here on, and
+     the first thread to leave is the one that does. */
+  oak_mutex_lock(&streams_lock);
+  /* An input stream that nobody is reading is locked here, as exit
+     will lock it, so nobody will be by then. */
+  for (s = open_streams; s != NULL; s = s->next)
+    if (!s->output && ftrylockfile(s->f) != 0)
+      busy = true;
+  if (busy)
+    {
+      /* What exit would do, but for the streams being read. */
+      for (s = open_streams; s != NULL; s = s->next)
+	if (s->output)
+	  fflush(s->f);
+      if (gc_stats_on)
+	gc_stats_report(stderr);
+      _exit(code);
+    }
+#endif
+  exit(code);
 }
 #endif
 

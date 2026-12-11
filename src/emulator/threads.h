@@ -18,6 +18,9 @@
 #ifndef _THREADS_H_INCLUDED
 #define _THREADS_H_INCLUDED
 
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdbool.h>
 #include "config.h"
 #include "oak-thread.h"
 
@@ -72,8 +75,25 @@ extern void oak_thread_blocking_end(void);
     __VA_ARGS__;							\
     oak_thread_blocking_end();						\
   } while (0)
+
+/* C's exit, and every way out of the process that another thread may
+   be reading at, in place of it: exit waits for the lock of every
+   stream there is, and a thread blocked reading one holds its lock
+   until something comes.  Which streams there are it knows from being
+   told of every one opened, and whether for output, and of every one
+   about to be closed. */
+#if defined(__GNUC__)
+extern void oak_exit(int code) __attribute__((noreturn));
+#else
+extern void oak_exit(int code);
+#endif
+extern void oak_stream_opened(FILE *f, bool output);
+extern void oak_stream_closing(FILE *f);
 #else
 #define OAK_BLOCKING(...)	do { __VA_ARGS__; } while (0)
+#define oak_exit(code)		exit(code)
+#define oak_stream_opened(f, output)	((void)(f))
+#define oak_stream_closing(f)	((void)(f))
 #endif
 
 

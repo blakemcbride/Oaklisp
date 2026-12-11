@@ -50,7 +50,7 @@ Key files and `#ifdef THREADS` sections:
 | File | Thread-related content |
 |------|----------------------|
 | `threads.h`, `oak-thread.h` | The mutexes, `THREADY()`, the TLS key and `oak_thread_index_var`, `oak_thread0_init`, `oak_thread_entry`, the blocking-call brackets; the POSIX/Win32 abstraction |
-| `threads.c` | `create_thread()`, `init_thread()`, `wait_for_gc()` (a thread's safepoint: a pause to wait out, or its handshake), `set_gc_flag()`, thread 0's setup, parking (stream primitives 19-21), thread exit (the barrier buffer handed over, the slot reset), dynamic mutex init for MSVC |
+| `threads.c` | `create_thread()`, `init_thread()`, `wait_for_gc()` (a thread's safepoint: a pause to wait out, or its handshake), `set_gc_flag()`, thread 0's setup, parking (stream primitives 19-21), thread exit (the barrier buffer handed over, the slot reset), leaving the process (`oak_exit`: C's `exit` would wait for a thread blocked reading a stream), dynamic mutex init for MSVC |
 | `data.h` | Per-thread register macros, the per-thread alarm clock in `register_set_t`, `ALLOCATE_PROT` (the TLAB fast path), GC buffer arrays |
 | `loop.c` | Opcodes 67-72, `POLL_GC_SIGNALS()`, the method cache's striped seqlock reads, the NATIVE instruction's hand-over |
 | `gc.c` | `FORTHREADS` macro, per-thread root scanning, the stop-the-world handshake |
