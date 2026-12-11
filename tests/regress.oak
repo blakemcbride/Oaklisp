@@ -260,6 +260,34 @@
 	 (list a b c))
        '(2 3 (1)))
 
+;;; BC-13: a label whose value is an ADD-METHOD, called only in tail
+;;; position, was compiled as a jump target, which only a plain lambda
+;;; can be.
+
+(define-instance rg-13-type type '(x) (list object))
+(define-instance rg-13-op operation)
+
+(check "BC-13 label on a type"
+       (labels ((f (add-method ((make operation) (fixnum) x) (* 2 x)))) (f 4))
+       8)
+(check "BC-13 label, the operation made outside"
+       (let ((op (make operation)))
+	 (labels ((f (add-method (op (fixnum) x) (* 2 x)))) (f 4)))
+       8)
+(check "BC-13 label with instance variables"
+       (let ((r (make rg-13-type)))
+	 (labels ((f (add-method (rg-13-op (rg-13-type x) self k)
+		       (set! x k)
+		       (list x k))))
+	   (f r 5)))
+       '(5 5))
+(check "BC-13 label among plain ones"
+       (labels ((ev? (add-method ((make operation) (fixnum) k)
+		       (if (= k 0) 'even (od? (- k 1)))))
+		((od? k) (if (= k 0) 'odd (ev? (- k 1)))))
+	 (ev? 1001))
+       'odd)
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

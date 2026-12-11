@@ -401,6 +401,13 @@
 
 (define-instance rewrite-labels-v operation)
 
+;; Only a plain lambda without a rest name can be jumped to.  A label's
+;; value can be any %ADD-METHOD: one on another type, with instance
+;; variables, or of an operation made elsewhere is a closure (BC-13).
+(define (can-be-a-label? m)
+  (and (am-I-a-lambda? m)
+       (not (methn-rest-name m))))
+
 (with-operations (look-for-non-tail-call your-out-of-place)
 
   (add-method (rewrite-labels-v (ast-node) self)
@@ -410,7 +417,7 @@
     (map-ast! self rewrite-labels-v)
     (look-for-non-tail-call self)
     (if (or (contn-nojumplist self)
-	    (any? methn-rest-name lambdalist))
+	    (not (every? can-be-a-label? lambdalist)))
 	(block
 	  (set! #*labels-count (- #*labels-count 1))
 	  (code->ast
