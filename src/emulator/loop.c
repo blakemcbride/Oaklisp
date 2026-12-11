@@ -2358,13 +2358,18 @@ loop(ref_t initial_tos)
 		  }
 		  GOTO_TOP;
 
-		case 19:	/* thread-park ms-or-nil: #t unparked, nil timed out */
+		case 19:	/* thread-park ms-or-nil: nil timed out, else
+				   what is left of the ms, or #t for nil */
 		  x = PEEKVAL();
 		  if (x != e_nil)
 		    CHECKTAG0(x, INT_TAG, 1);
 		  UNLOCALIZE_ALL();
-		  y = oak_thread_park(x == e_nil ? -1L : (long)REF_TO_INT(x))
-		    ? e_t : e_nil;
+		  {
+		    long left
+		      = oak_thread_park(x == e_nil ? -1L : (long)REF_TO_INT(x));
+
+		    y = left < 0 ? e_nil : x == e_nil ? e_t : INT_TO_REF(left);
+		  }
 		  LOCALIZE_ALL();
 		  PEEKVAL() = y;
 		  GOTO_TOP;

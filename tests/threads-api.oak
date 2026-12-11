@@ -320,6 +320,33 @@
 	       (loop (+ i 1) (if (= (thread-join t) 7) wrong (+ wrong 1))))))
        0)
 
+;;; TH-12: a thread unparked for something else (a mutex it has had
+;;; long since, say) goes on waiting, for what is left of its timeout.
+;;; A wait that a stray unpark ends is over before they are; one that
+;;; each of them starts again outlasts them.
+(define (stray-unparks n ms)
+  (let ((me (%thread-index)))
+    (make-thread (lambda ()
+		   (dotimes (i n)
+		     (%thread-unpark me)
+		     (thread-sleep ms))
+		   'done))))
+(check "TH-12: a timed condition-wait and stray unparks"
+       (let* ((m (make mutex))
+	      (cv (make condition-variable))
+	      (strays (stray-unparks 5 40))
+	      (notified (with-mutex m (condition-wait cv m 800))))
+	 (list notified (thread-alive? strays)))
+       '(#f #f))
+(check "TH-12: a timed thread-join and stray unparks"
+       (let* ((sleeper (make-thread (lambda () (thread-sleep 2500) 'slept)))
+	      (strays (stray-unparks 18 100))
+	      (joined (thread-join sleeper 500))
+	      (over? (thread-alive? strays)))
+	 (thread-join strays)
+	 (list joined over?))
+       '(#f #t))
+
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))
 (load (append (file-base (#^string (fluid oaklisp-examples))) "producer-consumer"))

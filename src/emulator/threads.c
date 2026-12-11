@@ -378,14 +378,17 @@ park_init(void)
 }
 #endif
 
-/* Block until unparked, or for MS milliseconds if MS >= 0: 1 if
-   unparked, 0 on timeout (and always 0 at once without threads). */
-int
+/* Block until unparked, or for MS milliseconds if MS >= 0: -1 on
+   timeout (and always, at once, without threads); if unparked, how
+   many of the MS are left, rounded up, for whoever was unparked for
+   something else to go on waiting (0 if MS < 0). */
+long
 oak_thread_park(long ms)
 {
 #ifdef THREADS
   int idx = *(int *)oak_tls_get(index_key);
-  int got;
+  long left = ms < 0 ? 0 : ms;
+  bool got;
 
   park_init();
   GC_READY_SET(idx);
@@ -394,7 +397,22 @@ oak_thread_park(long ms)
     while (!park_permit[idx])
       oak_cond_wait(&park_cv[idx], &park_lock[idx]);
   } else if (!park_permit[idx]) {
-    oak_cond_timedwait_ms(&park_cv[idx], &park_lock[idx], ms);
+    /* By the monotonic clock, and an hour at a time: the timed wait
+       can return early, and some can't wait long. */
+    const gc_ns_t ns = 1000000, hour = 3600000, forever = (gc_ns_t)1 << 40;
+    gc_ns_t t = gc_now();
+    const gc_ns_t end = t + ((gc_ns_t)ms < forever ? (gc_ns_t)ms : forever) * ns;
+
+    left = 0;
+    while (!park_permit[idx] && t < end) {
+      gc_ns_t some = (end - t + ns - 1) / ns;
+
+      oak_cond_timedwait_ms(&park_cv[idx], &park_lock[idx],
+			    (long)(some < hour ? some : hour));
+      t = gc_now();
+    }
+    if (t < end)
+      left = (long)((end - t + ns - 1) / ns);
   }
   got = park_permit[idx];
   park_permit[idx] = 0;
@@ -402,10 +420,10 @@ oak_thread_park(long ms)
   oak_mutex_lock(&gc_lock);
   GC_READY_CLEAR(idx);
   oak_mutex_unlock(&gc_lock);
-  return got;
+  return got ? left : -1;
 #else
   (void)ms;
-  return 0;
+  return -1;
 #endif
 }
 

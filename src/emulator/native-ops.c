@@ -626,8 +626,11 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
       if (x != e_nil && !TAG_IS(x, INT_TAG))
 	return 1;
       value_stack.sp = sp;
-      y = oak_thread_park(x == e_nil ? -1L : (long)REF_TO_INT(x))
-	? e_t : e_nil;
+      {
+	long left = oak_thread_park(x == e_nil ? -1L : (long)REF_TO_INT(x));
+
+	y = left < 0 ? e_nil : x == e_nil ? e_t : INT_TO_REF(left);
+      }
       sp = value_stack.sp;
       sp[0] = y;
       break;

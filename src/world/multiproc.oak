@@ -1010,7 +1010,11 @@
 ;;; meanwhile either, so these are for programs that want OS threads,
 ;;; not a replacement for FUTURE and the lightweight processes.
 
-(define (%thread-park ms) ((%stream-primitive 19) ms))	; #f: until unparked
+;;; Park for MS milliseconds, or until unparked if #f: #f if they ran
+;;; out, else what is left of them (#t if MS is #f).  Anyone may unpark a
+;;; thread, or have done so before it parked, for a wait that is over:
+;;; what woke it has to be looked at, and the rest of MS waited out.
+(define (%thread-park ms) ((%stream-primitive 19) ms))
 (define (%thread-unpark index) ((%stream-primitive 20) index))
 (define (thread-sleep ms) ((%stream-primitive 21) ms))
 (define (thread-count) (%thread-count))
@@ -1103,28 +1107,27 @@
 ;;; #f if it is still running when that runs out.  A thread that
 ;;; failed makes its error the joiner's.
 (add-method (thread-join (thread name state value lock waiters) self . timeout)
-  (let ((ms (if (null? timeout) #f (car timeout))))
-    (iterate wait ()
-      ;; #t once it has finished, else the OS thread this process
-      ;; parks, alarms off until it is parked (see START).
-      (let ((me (%guard lock
-			(lambda ()
-			  (or (eq? state 'done) (eq? state 'failed)
-			      (block (%disable-alarms)
-				     (let ((me (%thread-index)))
-				       (set! waiters (cons me waiters))
-				       me)))))))
-	(cond ((eq? me #t)
-	       (if (eq? state 'failed)
-		   (error "Thread ~A died: ~A~%" name (%condition-string value))
-		   value))
-	      ((let ((woken (%thread-park ms)))
-		 (%enable-alarms)
-		 woken)
-	       (wait))
-	      (else
-	       (%guard lock (lambda () (set! waiters (delq me waiters))))
-	       (if (or (eq? state 'done) (eq? state 'failed)) (wait) #f)))))))
+  (iterate wait ((ms (if (null? timeout) #f (car timeout))))
+    ;; #t once it has finished, else the OS thread this process
+    ;; parks, alarms off until it is parked (see START).
+    (let ((me (%guard lock
+		      (lambda ()
+			(or (eq? state 'done) (eq? state 'failed)
+			    (block (%disable-alarms)
+				   (let ((me (%thread-index)))
+				     (set! waiters (cons me waiters))
+				     me)))))))
+      (cond ((eq? me #t)
+	     (if (eq? state 'failed)
+		 (error "Thread ~A died: ~A~%" name (%condition-string value))
+		 value))
+	    ((let ((left (%thread-park ms)))
+	       (%enable-alarms)
+	       left)
+	     => (lambda (left) (wait (and ms left))))
+	    (else
+	     (%guard lock (lambda () (set! waiters (delq me waiters))))
+	     (if (or (eq? state 'done) (eq? state 'failed)) (wait ms) #f))))))
 
 ;;; Condition variables, for use with a mutex: CONDITION-WAIT gives
 ;;; the mutex up, parks until notified (or for a timeout, in
@@ -1145,8 +1148,9 @@
 ;;; A waiter is a ticket, (OS thread index . notified?), which a notify
 ;;; takes off the list and marks before it unparks the thread.  Woken
 ;;; unmarked (by an unpark meant for an earlier park of the thread), a
-;;; waiter parks again, or with a timeout takes its ticket off itself
-;;; and returns #f: no notify is ever spent on a waiter that has gone.
+;;; waiter parks again, for what is left of a timeout (TH-12); when
+;;; that runs out it takes its ticket off itself and returns #f: no
+;;; notify is ever spent on a waiter that has gone.
 
 (add-method (condition-wait (condition-variable waiters lock) self m . timeout)
   (let* ((ms (if (null? timeout) #f (car timeout)))
@@ -1160,9 +1164,10 @@
     ;; one release left the waiter parked holding it, which no notifier
     ;; could then take (TH-7).
     (let ((held (%release-mutex-fully m)))
-      (iterate park ()
-	(when (and (%thread-park ms) (not ms) (not (cdr ticket)))
-	  (park)))
+      (iterate park ((ms ms))
+	(let ((left (%thread-park ms)))
+	  (when (and left (not (cdr ticket)))
+	    (park (and ms left)))))
       (%enable-alarms)
       (let ((notified (%guard lock
 			      (lambda ()

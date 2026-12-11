@@ -153,7 +153,7 @@ extern unsigned oak_timer_counter, oak_timer_increment;
 /* threads.c, in every configuration: the live OS threads (1 without
    threads), and the parking of the thread stream primitives. */
 extern int oak_live_thread_count(void);
-extern int oak_thread_park(long ms);
+extern long oak_thread_park(long ms);
 extern int oak_thread_unpark(int idx);
 extern void oak_thread_sleep_ms(long ms);
 #define OAK_TIMER_LIMIT 1000

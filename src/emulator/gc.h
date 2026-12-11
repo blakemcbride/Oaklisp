@@ -60,7 +60,7 @@ extern int gc_thread_dead[];
 #define GC_THREAD_DEAD(i)	OAK_LOAD_RELAXED(&gc_thread_dead[i])
 #define GC_THREAD_DEAD_SET(i, x) OAK_STORE_RELAXED(&gc_thread_dead[i], (x))
 extern int oak_live_thread_count(void);
-extern int oak_thread_park(long ms);
+extern long oak_thread_park(long ms);
 extern int oak_thread_unpark(int idx);
 extern void oak_thread_sleep_ms(long ms);
 /* Set by whoever runs a pause or a round, polled by every thread at
