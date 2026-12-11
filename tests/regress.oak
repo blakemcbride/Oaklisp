@@ -480,6 +480,29 @@
 					 system-locale))))))
        #t)
 
+;;; LIB-18: errors that named a CAR of (), a trap number, the arguments
+;;; swapped, a negative cell count or a missing FROZEN-HERE? method.
+(check "LIB-18: errors that say what went wrong"
+       (map (lambda (thunk wanted) (number? (subsequence? wanted (rg-report thunk))))
+	    (list (lambda () (quotient (expt 10 40) 0))
+		  (lambda () (remainder (expt 10 40) 0))
+		  (lambda () (modulo (expt 10 40) 0))
+		  (lambda () (quotientm (expt 10 40) 0))
+		  (lambda () (write-char standard-output 'a))
+		  (lambda () (nth (vector 1 2 3) 1/2))
+		  (lambda () (+ 1 'a))
+		  (lambda () (* 1 'a))
+		  (lambda () (tail (vector 1 2 3) 5))
+		  (lambda () (frozen? system-locale 'rg-lib18-nosuch)))
+	    '("(QUOTIENT 1" "(REMAINDER 1" "(MODULO 1" "(QUOTIENTM 1"
+	      "not a character" "index 1/2" "(PLUS/2 1 A)" "(TIMES/2 1 A)"
+	      "Index 5 into #(1 2 3)" "RG-LIB18-NOSUCH not installed"))
+       '(#t #t #t #t #t #t #t #t #t #t))
+(check "LIB-18: what still works"
+       (list (+ 1 (delay 2)) (* 3 (delay 2)) (tail (vector 1 2 3) 3)
+	     (subseq (vector 1 2 3) 1 2) (quotient (expt 10 40) (expt 10 38)))
+       (list 3 6 (vector) (vector 2 3) 100))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

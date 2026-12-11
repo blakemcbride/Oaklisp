@@ -113,11 +113,19 @@
 				(cons (cons sym expander) macro-alist)))))))
   expander)
 
+;;; A symbol found nowhere is an error, the manual says, and it was:
+;;; FROZEN-HERE? had no method for the () FIND-LOCALE answered (LIB-18).
+
+(define (%frozen-locale self sym)
+  (or (find-locale self sym variable-here?)
+      (error "Symbol ~A not installed in ~A or its superiors, so shouldn't be checked for FROZEN?."
+	     sym self)))
+
 (add-method (frozen? (locale) self sym)
-  (frozen-here? (find-locale self sym variable-here?) sym))
+  (frozen-here? (%frozen-locale self sym) sym))
 
 (add-method ((setter frozen?) (locale) self sym new-phase)
-  (set! (frozen-here? (find-locale self sym variable-here?) sym) new-phase))
+  (set! (frozen-here? (%frozen-locale self sym) sym) new-phase))
 
 (add-method (frozen-here? (locale frozen-symbols) self sym)
   (if (variable-here? self sym)

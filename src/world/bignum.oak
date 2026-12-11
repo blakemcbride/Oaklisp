@@ -237,6 +237,9 @@
 (add-method (quotient (bignum sign digits) x y)
   (fselect-type y
     ((integer)
+     ;; Zero took the CAR of its empty digit list (LIB-18).
+     (when (zero? y)
+       (error "Illegal second arg: (QUOTIENT ~D ~D).~%" x y))
      (let ((ydigits (bignum-digits y))
 	   (ysign (bignum-sign y)))
        (maybe-make-bignum
@@ -250,6 +253,8 @@
 (add-method (remainder (bignum sign digits) x y)
   (fselect-type y
     ((integer)
+     (when (zero? y)
+       (error "Illegal second arg: (REMAINDER ~D ~D).~%" x y))
      (let ((ydigits (bignum-digits y))
 	   (ysign (bignum-sign y)))
        (maybe-make-bignum
@@ -267,6 +272,8 @@
 ;;; For quotientm and modulo we copy the code from the emulator.
 
 (add-method (quotientm (bignum) x y)
+  (when (and (integer? y) (zero? y))
+    (error "Illegal second arg: (QUOTIENTM ~D ~D).~%" x y))
   (let ((a (quotient x y)))
     (if (or (and (negative? x) (not (negative? y)) (> (* a y) x))
 	    (and (negative? y) (not (negative? x)) (< (* a y) x)))
@@ -274,6 +281,8 @@
 	a)))
 
 (add-method (modulo (bignum) x y)
+  (when (and (integer? y) (zero? y))
+    (error "Illegal second arg: (MODULO ~D ~D).~%" x y))
   (let ((a (remainder x y)))
     ;; Mirrors the MODULO instruction in the emulator, whose second
     ;; clause tests A > 0.  Testing (not (negative? a)) instead would

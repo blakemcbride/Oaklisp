@@ -321,6 +321,10 @@
 	 (cerror "Proceed, writing nothing."
 		 "attempt to write to ~S, which is closed." self)
 	 #f)
+	;; Anything else trapped in the primitive, "unexpected trap from
+	;; arged instruction 31 8" (LIB-18).
+	((not (eq? (get-type char) character))
+	 (error "WRITE-CHAR of ~S, which is not a character, to ~S." char self))
 	(else ((%stream-primitive 8) fd char))))
 
 ;;; C would write nothing, and not say so (IO-13).

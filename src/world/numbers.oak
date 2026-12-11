@@ -102,17 +102,25 @@
 	    ((= 5 (rest-length args)) (+/5 . args))
 	    (else (+/>5 . args))))))
 
+;;; The other number's method, the arguments swapped: for anything but a
+;;; number or a promise, that put them in the wrong order in the error
+;;; (LIB-18).
+
 (add-method (plus/2 (fixnum) x y)
   (cond ((eq? (get-type y) fixnum)
 	 (plus/2 (%bignum-from-fixnum x) y))
+	((or (subtype? (get-type y) number) (subtype? (get-type y) forcible))
+	 (plus/2 y x))
 	(else
-	 (plus/2 y x))))
+	 (error "Nonnumeric addition (PLUS/2 ~S ~S)." x y))))
 
 (add-method (times/2 (fixnum) x y)
   (cond ((eq? (get-type y) fixnum)
 	 (times/2 (%bignum-from-fixnum x) y))
+	((or (subtype? (get-type y) number) (subtype? (get-type y) forcible))
+	 (times/2 y x))
 	(else
-	 (times/2 y x))))
+	 (error "Nonnumeric multiplication (TIMES/2 ~S ~S)." x y))))
 
 (define-constant 1+
   (add-method ((make-fancy-open-coded-operation

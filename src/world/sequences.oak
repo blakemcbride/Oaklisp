@@ -157,6 +157,11 @@
 
 
 (add-method (subseq (sequence) self index len)
+  ;; Past the end it was "Negative cell count" from MAKE, or NTH's
+  ;; bound, naming neither the range nor the sequence (LIB-18).
+  (when (or (negative? index) (negative? len)
+	    (> (+ index len) (length self)))
+    (error "Index ~D into ~S out of bounds." (+ index (max len 0)) self))
   (let ((new (make (get-type self) len)))
     (dotimes (i len new)
       (set! (nth new i) (nth self (+ index i))))))
@@ -169,6 +174,8 @@
   (subseq seq start (- end start)))
 
 (add-method (tail (sequence) self index)
+  (when (> index (length self))
+    (error "Index ~D into ~S out of bounds." index self))
   (subseq self index (- (length self) index))
   ;(let* ((len (length self))
   ;	  (nlen (- len index))
