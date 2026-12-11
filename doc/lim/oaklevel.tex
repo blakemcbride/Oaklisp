@@ -128,15 +128,6 @@ executed in the stack context where the continuation is invoked, and
 similarly the rewind actions must be executed in the destination stack
 context.
 
-\gv{\%\%pending-rewind}
-\doc{The rewind the destination of the continuation must perform, a
-list of the join count and the destination's windings and wind count,
-or \df{\#f}; it is passed this way since the normal parameter passing
-mechanisms are not available.  Like the winding stack, it belongs to
-the current process once there is one, and this global holds it only
-until then; \df{current-pending-rewind} and
-\df{set-current-pending-rewind!} reach whichever is in effect.}
-
 Continuations contain \df{saved-windings} and \df{saved-wind-count}
 instance variables, which have the values of \df{current-windings} and
 \df{current-wind-count} at the time the \df{\%call/cc} was entered.  Before
@@ -146,6 +137,10 @@ winding lists is found, and all the unwind actions needed to get down
 to the join point are executed.  Then the stack photo is restored, and
 in the destination context the rewinding actions are done to get up
 from the join point to the destination point.
+What \df{call/cc} returns to its caller would be the value passed to
+the continuation; when there is rewinding to do, the continuation
+passes it a \df{\%re-entry} instead, which holds that value, the join
+point, and the destination's windings and wind count.
 
 
 \section{The Error System}

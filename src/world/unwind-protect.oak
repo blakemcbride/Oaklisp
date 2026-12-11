@@ -33,15 +33,12 @@
 (define (unset-windings)
   (set! %windings '())
   (set! %wind-count 0)
-  (set! %%pending-rewind #f)
-  (set-current-windings! '() 0)
-  (set-current-pending-rewind! #f))
+  (set-current-windings! '() 0))
 
 ;;; The winding stack belongs to the current process, as fluid
 ;;; bindings do (fluid.oak): resuming one process's continuation must
 ;;; not unwind another's windings.  Until there is a process object
-;;; it is kept in the globals above.  So is the rewind a continuation
-;;; leaves for its landing (%CALL/CC, CALL/CC).
+;;; it is kept in the globals above.
 
 (define (current-windings)
   (let ((z (%load-process)))
@@ -79,16 +76,6 @@
 	   (set! %wind-count (- %wind-count 1)))
 	  (else
 	   (%process-pop-winding z)))))
-
-(define (current-pending-rewind)
-  (let ((z (%load-process)))
-    (if (eq? z 0) %%pending-rewind (process-pending-rewind z))))
-
-(define (set-current-pending-rewind! x)
-  (let ((z (%load-process)))
-    (if (eq? z 0)
-	(set! %%pending-rewind x)
-	(set! (process-pending-rewind z) x))))
 
 (unset-windings)
 

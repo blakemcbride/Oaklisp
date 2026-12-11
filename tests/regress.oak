@@ -560,9 +560,7 @@
 			 (rg-clean 'inner (lambda () (b 2)))))))))
        '(2 (inner)))
 ;;; The mirror: an exit out of the entry thunk of a WIND-PROTECT that a
-;;; continuation is re-entering doesn't run its cleanup.  (Alarms off:
-;;; preempted on its way, a re-entry is lost, which is TH-20.)
-(%disable-alarms)
+;;; continuation is re-entering doesn't run its cleanup.
 (check "LIB-13 a throw on re-entry"
        (rg-cleaned
 	(lambda ()
@@ -575,7 +573,19 @@
 	       (rg-clean 'cleanup rg-stay))
 	      (if (= entries 1) (k 1) 'twice)))))
        '(out (cleanup)))
+
+;;; TH-20: a continuation that re-enters a WIND-PROTECT, preempted on its
+;;; way there, lost the re-entry: the entry thunk didn't run.
+(define (rg-re-entries n)
+  (let ((k #f) (in 0) (out 0) (i 0))
+    (wind-protect (set! in (+ in 1))
+	(call/cc (lambda (c) (set! k c)))
+      (set! out (+ out 1)))
+    (set! i (+ i 1))
+    (dotimes (j (modulo i 41)) j)	; preempted elsewhere each time
+    (if (< i n) (k #f) (list in out))))
 (%enable-alarms)
+(check "TH-20 preempted re-entries" (rg-re-entries 2000) '(2000 2000))
 
 ;;; BC-12: an unquote-splicing inside a nested quasiquote is kept, what
 ;;; is in it at a level less; one at the outer level is spliced.

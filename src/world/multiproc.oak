@@ -75,7 +75,7 @@
 ;;; its creator's.
 
 (define-instance process type
-  '(pid process-fluid-binding-list windings wind-count pending-rewind)
+  '(pid process-fluid-binding-list windings wind-count)
   (list object))
 (define-instance process-id operation)
 (define-instance fluid-bindings settable-operation)
@@ -84,7 +84,6 @@
 ;;; A process's winding stack (unwind-protect.oak).
 (define-instance process-windings settable-operation)
 (define-instance process-wind-count settable-operation)
-(define-instance process-pending-rewind settable-operation)
 
 (add-method (process-windings (process windings) self) windings)
 (add-method ((setter process-windings) (process windings) self new)
@@ -92,10 +91,6 @@
 (add-method (process-wind-count (process wind-count) self) wind-count)
 (add-method ((setter process-wind-count) (process wind-count) self new)
   (set! wind-count new))
-(add-method (process-pending-rewind (process pending-rewind) self)
-  pending-rewind)
-(add-method ((setter process-pending-rewind) (process pending-rewind) self new)
-  (set! pending-rewind new))
 
 ;;; %PUSH-WINDING and %POP-WINDING (unwind-protect.oak) in one method
 ;;; each: the guarded sections and WIND-PROTECT do nothing else as
@@ -122,7 +117,7 @@
 (define trace-processes #f)
 
 (add-method (initialize (process pid process-fluid-binding-list
-				  windings wind-count pending-rewind) self)
+				  windings wind-count) self)
   (when trace-processes
      (format #t "init: oak process descriptor~%"))
   (set! pid (new-pid))
@@ -136,7 +131,6 @@
   ;; and never mutated: unwinding replaces the head.
   (set! windings (current-windings))
   (set! wind-count (current-wind-count))
-  (set! pending-rewind #f)
   self)
 
 (add-method (process-id (process pid) self)
