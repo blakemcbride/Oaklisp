@@ -377,6 +377,36 @@
 	     (equal? (cons 1 (delay '())) (list 1)))
        '(#t #t #f #t #t #t))
 
+;;; LIB-16: MAKE of a type whose instances are immediates allocated an
+;;; object that was none of them; and an error about an object that
+;;; can't be printed, one its INITIALIZE failed on, say, was reported as
+;;; the error printing it gave.
+(check "LIB-16: make of immediate types"
+       (map (lambda (typ) (rg-caught (lambda () (make typ))))
+	    (list fixnum character locative null-type truths
+		  (make type '() (list fixnum))))
+       '(caught caught caught caught caught caught))
+(define (rg-report thunk)
+  (catch-errors (general-error
+		 (lambda (err)
+		   (let ((s (make string-output-stream)))
+		     (report err s)
+		     (#^string s)))
+		 (lambda (x) "none"))
+    (thunk)))
+(check "LIB-16: errors about what can't be printed"
+       (map (lambda (thunk wanted)
+	      (number? (subsequence? wanted (rg-report thunk))))
+	    (list (lambda () (make symbol))
+		  (lambda () (make string 3))
+		  (lambda () (car (make symbol 3)))
+		  (lambda () ((make symbol 3) 7)))
+	    (list "1 received: #<unprintable #<Coercable SYMBOL"
+		  "2 received: #<unprintable #<Coercable STRING"
+		  "with 1 arg: #<unprintable #<Coercable SYMBOL"
+		  "call to #<unprintable #<Coercable SYMBOL"))
+       '(#t #t #t #t))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

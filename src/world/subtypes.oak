@@ -51,6 +51,19 @@
 
 (set! (nth subtype-table 0) character)
 
+;;; An immediate is not made but tagged, and there is one () and one #T.
+;;; MAKE would allocate an object of such a type, which is none of them
+;;; (LIB-16: printing a made FIXNUM did not end).
+
+(dolist (typ (list fixnum character locative null-type truths
+		   illegal-immediate))
+  (add-method (initialize (typ) self . args)
+    (listify-args
+     (lambda (args)
+       (error "MAKE of type ~S, whose instances are not made."
+	      (get-type self)))
+     . args)))
+
 (define-instance graphic? operation)
 
 (add-method (graphic? (character) self)

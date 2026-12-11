@@ -199,6 +199,35 @@
 
 
 
+;;; The errors below describe the objects an operation was applied to,
+;;; one of which may be what can't be printed: half initialized, its
+;;; INITIALIZE being what failed, or of a type with no PRINT method.
+;;; Describing the error signaled another then, reported in its place
+;;; (LIB-16).  So what they print of an object is %PRINTABLE's string,
+;;; and that is no more than the type when printing it fails.
+
+(define (%printable x)
+  (or (%print-attempt x)
+      (format #f "#<unprintable ~A>"
+	      (or (%print-attempt (get-type x)) "object"))))
+
+(define (%print-attempt x)
+  (native-catch failed
+    (bind ((#*error-handlers
+	    (cons (cons general-error (lambda (err) (throw failed #f)))
+		  #*error-handlers)))
+      (format #f "~S" x))))
+
+;;; The same for a list of arguments.
+
+(define (%printable-list l)
+  (or (%print-attempt l)
+      (let ((s (make string-output-stream)))
+	(write-string "(" s)
+	(print-comma-separated-list l s)
+	(write-string ")" s)
+	(#^string s))))
+
 ;;; The error type to signal when something that isn't an operation is
 ;;; called as if it were one.
 
@@ -211,12 +240,13 @@
   (set! op the-op)
   (set! arglist the-arglist)
   (^super proceedable-error initialize self
-	  (format #f "Return a value from the call to ~S." the-op)))
+	  (format #f "Return a value from the call to ~A."
+		  (%printable the-op))))
 
 (add-method (report (not-an-operation op arglist) self stream)
   (let ((count (length arglist)))
-    (format stream "call to ~S, which isn't an operation, with ~D arg~P"
-	    op count count)
+    (format stream "call to ~A, which isn't an operation, with ~D arg~P"
+	    (%printable op) count count)
     (when arglist
       (format stream ": "))
     (print-comma-separated-list arglist stream)
@@ -242,11 +272,13 @@
   (set! op the-op)
   (set! arglist the-arglist)
   (^super proceedable-error initialize self
-	  (format #f "Return a value from the call to ~S." the-op)))
+	  (format #f "Return a value from the call to ~A."
+		  (%printable the-op))))
 
 (add-method (report (operation-not-found op arglist) self stream)
   (let ((count (length arglist)))
-    (format stream "no method for ~S with ~D arg~P" op count count)
+    (format stream "no method for ~A with ~D arg~P"
+	    (%printable op) count count)
     (when arglist
       (format stream ": "))
     (print-comma-separated-list arglist stream)
@@ -255,7 +287,8 @@
 (add-method (really-invoke-debugger (operation-not-found op arglist) self)
   ;; I'm a little dubious about this code:
   (native-catch return-value
-    (error-return (format #f "Retry applying ~A to ~S." op arglist)
+    (error-return (format #f "Retry applying ~A to ~A."
+			  op (%printable-list arglist))
       (throw return-value
 	     (^super proceedable-error really-invoke-debugger self)))
     (apply op arglist)))
@@ -274,7 +307,8 @@
   (set! op the-op)
   (set! arglist the-arglist)
   (^super proceedable-error initialize self
-	  (format #f "Return a value from the call to ~S." the-op)))
+	  (format #f "Return a value from the call to ~A."
+		  (%printable the-op))))
 
 (add-method (report (^super-not-found typ op arglist) self stream)
   (let ((count (length arglist)))
@@ -288,8 +322,8 @@
 (add-method (really-invoke-debugger (^super-not-found typ op arglist) self)
   ;; I'm a little dubious about this code:
   (native-catch return-value
-    (error-return (format #f "Retry applying ^SUPER ~S ~A to ~S."
-			  typ op arglist)
+    (error-return (format #f "Retry applying ^SUPER ~S ~A to ~A."
+			  typ op (%printable-list arglist))
       (throw return-value
 	     (^super proceedable-error really-invoke-debugger self)))
     (apply ^super typ op arglist)))
@@ -320,7 +354,8 @@
 
 (add-method (really-invoke-debugger (nargs-error op args) self)
   (native-catch return-value
-    (error-return (format #f "Retry applying ~A to ~S." op args)
+    (error-return (format #f "Retry applying ~A to ~A."
+			  op (%printable-list args))
       (throw return-value
 	     (^super proceedable-error really-invoke-debugger self)))
     (apply op args)))
@@ -342,9 +377,10 @@
 (define (print-comma-separated-list l stream)
   (cond ((null? l))
 	((null? (cdr l))
-	 (format stream "~S" (car l)))
+	 (write-string (%printable (car l)) stream))
 	(else
-	 (format stream "~S, " (car l))
+	 (write-string (%printable (car l)) stream)
+	 (write-string ", " stream)
 	 (print-comma-separated-list (cdr l) stream))))
 
 
