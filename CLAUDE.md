@@ -416,8 +416,9 @@ runtime: `make -C src/world native-world` first.
   others when proven), in every mode; a call's result type (a
   function's, joined over its returns, unknown when it can leave by a
   tail call; cross-file via the summaries) is trusted only with `-w`,
-  since elsewhere a redefined callee misses its guard and the generic
-  call returns whatever it likes.
+  and there only of a function the program neither reassigns nor
+  passes around (`native-fixed-function?`), since a redefined callee
+  misses its guard and the generic call returns whatever it likes.
 - `--ir` turns on the C-locals lowering: within trap-free,
   allocation-free runs the stack top lives in C locals (`v0..v7`),
   spilled with plain stores into room reserved while no local was live

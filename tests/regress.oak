@@ -459,3 +459,29 @@
 	 (a (quasiquote (b (unquote (c 1 2)) (unquote-splicing (d 1)))))
 	 (a (quasiquote (b (unquote-splicing (1 2)))))
 	 #(a (quasiquote (b (unquote-splicing (c 2)))))))
+
+;;; NC-10: what a call returns is not the type inferred of the function
+;;; compiled for it once the program gives the function another method,
+;;; or another definition.  Whole-program code left the tag checks on
+;;; it out, and went wrong on the other's value.
+(define (rg-num x) (if x 5 6))
+(add-method (rg-num (string) s) 100000000000000000000)
+(define (rg-num+1 x) (+ (rg-num x) 1))
+(define (rg-list x) '(1 . 2))
+(add-method (rg-list (string) s) 12345678)
+(define (rg-list-car x) (car (rg-list x)))
+(define (rg-set-num x) (if x 7 8))
+(define (rg-set-num+1 x) (+ (rg-set-num x) 1))
+(set! rg-set-num (lambda (x) 100000000000000000000))
+(check "NC-10 result types of calls that miss their guards"
+       (list (rg-num+1 1) (rg-num+1 "s") (rg-list-car 1)
+	     (rg-caught (lambda () (rg-list-car "s")))
+	     (rg-set-num+1 1))
+       '(6 100000000000000000001 1 caught 100000000000000000001))
+
+;;; NC-12: a redefinition of one of the world's functions is not what a
+;;; call of it runs before it happens, if it ever does.
+(define (rg-never-called)
+  (set! lcm (lambda (a b) 42)))
+(define (rg-lcm a b) (list (lcm a b) (+ (lcm a b) 1)))
+(check "NC-12 a redefinition that does not run" (rg-lcm 4 6) '(12 13))

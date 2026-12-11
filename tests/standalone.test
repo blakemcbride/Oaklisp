@@ -187,6 +187,32 @@ test "$out" = "(50 50 500)(50 500)" \
   || fail "wp-dup-x printed '$out', wanted (50 50 500)(50 500)"
 echo "ok wp-dup-x (whole program, function defined twice, method replaced)"
 
+# The result type inferred of a function in one file says nothing of
+# what a call returns that another file's ADD-METHOD or SET! diverts
+# (NC-10: the tag checks on it were left out, and the sums garbage).
+cat > wp-rt-a.oak <<'EOF'
+(define (f x) (if x 5 6))
+(define (callf x) (+ (f x) 1))
+(define (g x) (if x 5 6))
+EOF
+cat > wp-rt-b.oak <<'EOF'
+(define (callf2 x) (+ (f x) 1))
+(define (callg x) (+ (g x) 1))
+EOF
+cat > wp-rt-c.oak <<'EOF'
+(add-method (f (string) s) 100000000000000000000)
+(set! g (lambda (x) 100000000000000000000))
+(dolist (x (list (callf 1) (callf "s") (callf2 1) (callf2 "s") (callg 1)))
+  (format #t "~D " x))
+EOF
+"$OAKC" -w wp-rt-a.oak wp-rt-b.oak wp-rt-c.oak -o wp-rt-x >oakc.log 2>&1 \
+  || { cat oakc.log; fail "oakc -w failed for wp-rt-x"; }
+out=$(OAKWORLD=/nonexistent ./wp-rt-x) || fail "wp-rt-x exited nonzero"
+big=100000000000000000001
+test "$out" = "6 $big 6 $big $big " \
+  || fail "wp-rt-x printed '$out', wanted 6 $big 6 $big $big"
+echo "ok wp-rt-x (whole program, result types of diverted calls)"
+
 # An earlier source's printer settings do not reach the summary a later
 # one is compiled into (NC-7: under #*PRINT-RADIX 16 the body of SIXTEEN
 # was summarized as (LOAD-IMM-FIX 10), and inlined where it is called,

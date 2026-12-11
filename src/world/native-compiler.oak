@@ -135,7 +135,11 @@
 ;;;   is named across translation units, which only an executable
 ;;;   links.  Sound without a closed world: reassignment, or a new
 ;;;   method in the lambda slot, just misses the guard.  A global
-;;;   defined in more than one file counts as assigned.
+;;;   defined in more than one file, or by the world too, counts as
+;;;   assigned.  What a missed guard calls may return anything, so the
+;;;   callee's result type is used, in either kind of call, only when
+;;;   nothing in the program can make the guard miss
+;;;   (NATIVE-FIXED-FUNCTION?).
 ;;; - A call to a generic operation with exactly one method, on a
 ;;;   concrete type, neither extended nor escaped anywhere in the
 ;;;   program, becomes a guarded call: the first argument's type proven,
@@ -286,15 +290,20 @@
 	  ((assq g (native-summary-field (cdr (car l)) 'bodies)))
 	  (else (aux (cdr l))))))
 
-(define (native-inline-body g nargs)
-  ;; Inlining has no guard to miss, unlike a direct call, so only a
-  ;; global nothing ever reassigns qualifies, nor passes around: an
-  ;; ADD-METHOD for OBJECT, which takes the operation as a value,
-  ;; replaces its method in place.
+;;; Whether a call of G can only reach the one function the program
+;;; defines as G: nothing reassigns it, nor passes it around (an
+;;; ADD-METHOD, which takes the operation as a value, gives it another
+;;; method).
+
+(define (native-fixed-function? g)
   (and (not (memq g native-assigns))
        (not (native-globally-assigned? g))
        (not (native-globally-escaped? g))
-       (not (native-globally-top-escaped? g))
+       (not (native-globally-top-escaped? g))))
+
+(define (native-inline-body g nargs)
+  ;; Inlining has no guard to miss, unlike a direct call.
+  (and (native-fixed-function? g)
        (let* ((own (assq g native-defines))
 	      (ai (cond (own (native-inlinable-body (caddr own)))
 			(else (let ((e (native-summary-body g)))
@@ -555,11 +564,14 @@
 	   ;; This file's function: the stub guard needs no pin, and
 	   ;; the callee's index and result type resolve through the
 	   ;; block records (the callee may not be translated yet).
+	   ;; The type says nothing of what is called when the guard
+	   ;; misses (NC-10).
 	   (destructure* (g2 arity blk) own
 	     g2
 	     (native-arity-warn g arity nargs)
 	     (let* ((rec (assq blk native-block-records))
 		    (rt (and rec
+			     (native-fixed-function? g)
 			     (let ((r (assq (caddr rec)
 					    native-block-rtypes)))
 			       (and r (cdr r))))))
@@ -585,7 +597,10 @@
 				    (cdr (car l)) 'prefix))))
 		  (and prefix (fixnum? index) (not (< index 0))
 		       (native-cross-pinned g (format #f "~A_~D" prefix index)
-					    #f rtype)))))))))
+					    #f
+					    (if (native-fixed-function? g)
+						rtype
+						'unknown))))))))))
 
 ;;; A direct call of NAME, the C function of G's lambda method: the
 ;;; guard compares the operation with the one G holds at link time
@@ -734,6 +749,10 @@
 ;;; assigned (the cell's locative is only taken to be written); and a
 ;;; LOAD-GLO-CON not feeding the FUNCALL right after it lets the
 ;;; operation escape as a value, where ADD-METHOD could reach it.
+;;; A definition of what is an operation already -- the world's, or an
+;;; earlier file's, loaded before this one is compiled -- is an
+;;; assignment as well: calls reach the old one until it runs, and it
+;;; may never (a SET! in a function nobody calls).
 ;;; Escapes count only inside functions: the top level runs before the
 ;;; link-time prelude pins anything, so a top-level ADD-METHOD -- the
 ;;; common case -- is already part of the closed world.
@@ -792,14 +811,16 @@
 			       ;; A second lambda stored under the same
 			       ;; name is a redefinition: an assignment,
 			       ;; not a definition.
-			       (if (assq g native-defines)
-				   (set! native-assigns
-					 (cons g native-assigns))
-				   (set! native-defines
-					 (cons (list g
-						     (arity-of (cadr i))
-						     (cadr i))
-					       native-defines)))
+			       (when (or (assq g native-defines)
+					 (procedure? (native-global-value g)))
+				 (set! native-assigns
+				       (cons g native-assigns)))
+			       (unless (assq g native-defines)
+				 (set! native-defines
+				       (cons (list g
+						   (arity-of (cadr i))
+						   (cadr i))
+					     native-defines)))
 			       (loop (cdr (cdr (cdr r)))))
 			     (loop (cdr l)))))
 		      ((load-glo)
