@@ -17,7 +17,9 @@ process runs on no other thread: waiting for a mutex, a future or a
 semaphore parks the thread, and \df{pause} only yields it.  That process
 starts with a copy of its creator's fluid bindings and its creator's
 winding stack, so \df{bind} and \df{wind-protect} nest as they would
-in a call; global variables and all other objects are shared.  The
+in a call; global variables and all other objects are shared.  But a
+throw to a \df{catch} of another process, its creator's included, is
+an error, and so is calling a continuation of another thread.  The
 runtime's own tables (the symbol table, the locales, the streams) are
 safe to use from several threads at once, and \df{format} writes a
 call's whole output to a stream at once; a hash table of the program's

@@ -237,6 +237,22 @@
 	       (rg-caught (lambda () (force f)))))
        '(caught caught))
 
+;;; TH-14: a throw out of a future's own process to a catch of another
+;;; is an error, the future's: the other process went on from the catch,
+;;; and from where it was as well.
+(define rg-th14-times 0)
+(check "TH-14 a throw out of a future's process"
+       (let* ((out #f)
+	      (f (future (out 'thrown)))
+	      (r (catch k
+		   (set! out k)
+		   (dotimes (i 5) (pause))
+		   'stayed)))
+	 (set! rg-th14-times (+ rg-th14-times 1))
+	 (dotimes (i 5) (pause))
+	 (list r (rg-caught (lambda () (force f))) rg-th14-times))
+       '(stayed caught 1))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

@@ -78,6 +78,33 @@ done
 rm -f dump-threads.bin
 echo "dumps with threads running pass"
 
+# A throw out of a future's body, with a scheduler thread to compute it:
+# the forcer's own throw when the forcer computes it, else the future's
+# error (TH-14: it hung, or ended the program).
+cat > throws.oak <<'EOF'
+(define (work) (dotimes (i 20000) i))
+(define (try)
+  (catch-errors (general-error (lambda (e) 'failed))
+    (catch k
+      (let ((f (future (block (work) (k 'thrown)))))
+	(work)
+	(force f)))))
+(define (tries n)
+  (let loop ((i 0) (good 0))
+    (if (= i n)
+	(format #t "~&~D of ~D throws~%" good n)
+	(loop (+ i 1) (if (memq (try) '(failed thrown)) (+ good 1) good)))))
+(tries 50)
+EOF
+for i in 1 2 3; do
+  limit 60 "$OAKLISP" --batch --world "$OAKWORLD" -- --locale system-locale \
+    --pthreads 3 --load throws --exit > throws.out 2>&1
+  rc=$?
+  test $rc = 0 && grep -q '^50 of 50 throws' throws.out \
+    || { tail -5 throws.out; fail "throws out of futures: exit $rc"; }
+done
+echo "throws out of futures pass"
+
 # A thread blocked reading, opening a FIFO or writing to a full pipe is
 # not waited for by the collections of another (thread-blocking.oak).
 # What it waits for comes once the other thread is done, or after 20

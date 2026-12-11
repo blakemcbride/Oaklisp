@@ -75,8 +75,7 @@
 ;;; its creator's.
 
 (define-instance process type
-  '(pid process-fluid-binding-list windings wind-count pending-rewind
-    base-wind-count)
+  '(pid process-fluid-binding-list windings wind-count pending-rewind)
   (list object))
 (define-instance process-id operation)
 (define-instance fluid-bindings settable-operation)
@@ -95,11 +94,6 @@
   (set! wind-count new))
 (add-method (process-pending-rewind (process pending-rewind) self)
   pending-rewind)
-;;; The wind count the process started with (its creator's): below it
-;;; the winding stack is the creator's, above it the process's own.
-(define-instance process-base-wind-count operation)
-(add-method (process-base-wind-count (process base-wind-count) self)
-  base-wind-count)
 (add-method ((setter process-pending-rewind) (process pending-rewind) self new)
   (set! pending-rewind new))
 
@@ -128,8 +122,7 @@
 (define trace-processes #f)
 
 (add-method (initialize (process pid process-fluid-binding-list
-				  windings wind-count pending-rewind
-				  base-wind-count) self)
+				  windings wind-count pending-rewind) self)
   (when trace-processes
      (format #t "init: oak process descriptor~%"))
   (set! pid (new-pid))
@@ -139,13 +132,10 @@
 	(map (lambda (z) (cons (car z) (cdr z)))
 	     (get-current-fluid-bindings)))
   ;; And the creator's winding stack as it stands: the new process's
-  ;; dynamic extent begins inside its creator's, so a throw from it
-  ;; to a catch of the creator's (an error in a forced promise,
-  ;; handled by the forcer) unwinds down to that catch's level.  The
-  ;; list is shared and never mutated: unwinding replaces the head.
+  ;; dynamic extent begins inside its creator's.  The list is shared
+  ;; and never mutated: unwinding replaces the head.
   (set! windings (current-windings))
   (set! wind-count (current-wind-count))
-  (set! base-wind-count wind-count)
   (set! pending-rewind #f)
   self)
 
@@ -692,13 +682,39 @@
        (release-scheduler)
        (when next ((cdr next)))))))
 
+;;; THROW's error when the catch is another process's, and the call's
+;;; when a continuation is another thread's (catch.oak, continuation.oak;
+;;; TH-14).  Other processes' continuations are allowed, which are
+;;; copies of stacks and run on any; but the bottom of a pinned
+;;; process's is its OS thread's exit.
+(define-instance foreign-exit type '() (list generic-fatal-error))
+
+(define (%foreign-throw)
+  (signal foreign-exit "A throw to a catch of another process.~%"))
+
+(define (%foreign-continuation process)
+  (when (or (%process-pinned? process)
+	    (%process-pinned? (%load-process)))
+    (signal foreign-exit "A call of a continuation of another thread.~%")))
+
+;;; What a process that PROCESS-RUN-FN makes does.  Its handlers begin
+;;; with its creator's, which mostly throw, to a catch of the creator's:
+;;; with none of its own for the error that is, that ends the process.
+(define (%run-process fn args)
+  (catch-errors (foreign-exit
+		 (lambda (e)
+		   (format standard-error "~&Process ~D is ended: ~A"
+			   (process-id (current-process))
+			   (%condition-string e))))
+    (apply fn args)))
+
 ;;; no longer calls lwp because this must create a new process object
 
 (define (process-run-fn fn args)
   (acquire-scheduler)
   (enqueue (cons (make process)
 		 (lambda ()
-		   (apply fn args)
+		   (%run-process fn args)
 		   (start)
 		   (exit 1 "No process is left to run.~%")))
 	   *scheduleQ*)

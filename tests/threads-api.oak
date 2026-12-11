@@ -347,6 +347,54 @@
 	 (list joined over?))
        '(#f #t))
 
+;;; TH-14: a throw to a catch of another process is an error in the
+;;; thrower, before any cleanup: here it ran the joiner's on the
+;;; thread, and the program ended.  So is calling a continuation of
+;;; another thread.
+(define (refused thunk)
+  (catch-errors (general-error (lambda (e) 'refused))
+    (thunk)))
+(check "TH-14: a throw to another thread's catch"
+       (let* ((left '())
+	      (r (refused
+		  (lambda ()
+		    (catch k
+		      (wind-protect
+			'()
+			(thread-join
+			 (make-thread
+			  (lambda ()
+			    (wind-protect
+			      '()
+			      (k 'thrown)
+			      (set! left (cons 'thrower left))))))
+			(set! left (cons 'joiner left))))))))
+	 (list r left))
+       '(refused (joiner thrower)))
+(check "TH-14: a continuation of the main thread's"
+       (refused (lambda ()
+		  (call/cc (lambda (k)
+			     (thread-join (make-thread (lambda () (k 1))))))))
+       'refused)
+(check "TH-14: a continuation of a thread's"
+       (let ((k #f))
+	 (thread-join (make-thread (lambda ()
+				     (call/cc (lambda (c) (set! k c))))))
+	 (refused (lambda () (k 1))))
+       'refused)
+;;; The catch was left, and the process gone on from it a second time
+;;; when the scheduler came to it.
+(define th14-times 0)
+(check "TH-14: a process's throw to its creator's catch"
+       (let ((r (catch k
+		  (process-run-fn (lambda () (k 'thrown)) '())
+		  (dotimes (i 5) (pause))
+		  'stayed)))
+	 (set! th14-times (+ th14-times 1))
+	 (dotimes (i 5) (pause))
+	 (list r th14-times))
+       '(stayed 1))
+
 ;;; The manual's examples.
 (load (append (file-base (#^string (fluid oaklisp-examples))) "parallel-map"))
 (load (append (file-base (#^string (fluid oaklisp-examples))) "producer-consumer"))

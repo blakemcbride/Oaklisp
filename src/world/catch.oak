@@ -35,13 +35,12 @@
 
 
 ;;; The fourth slot holds (fluid-bindings . process) of the catch.  A
-;;; throw from another process (an error in a forced promise, handled
-;;; by the forcer's CATCH-ERRORS) first unwinds the thrower's own
-;;; windings as the thrower, then makes the catcher the current
-;;; process again and unwinds its windings down to the catch: each
-;;; process's winding thunks run as that process, which is what holds
-;;; its mutexes.  (The slot is a pair rather than a new slot because
-;;; %ESCAPE-OBJECT-LENGTH is a frozen constant, inlined by the
+;;; throw from another process is an error in that process, before
+;;; anything has been unwound (TH-14): the stack heights of the escape
+;;; object are heights of the catcher's stack, perhaps another OS
+;;; thread's; and the catcher is not gone but queued somewhere, to go
+;;; on from there besides.  (The slot is a pair rather than a new slot
+;;; because %ESCAPE-OBJECT-LENGTH is a frozen constant, inlined by the
 ;;; compiling world: the object cannot grow in a bootstrap.)
 
 (define throw
@@ -60,23 +59,16 @@
 	   (bindings (if new? (car saved) saved))
 	   (saved-process (if new? (cdr saved) 0))
 	   (here (%load-process)))
-      (cond ((and (or (eq? here saved-process)
+      (cond ((not (or (eq? here saved-process)
 		      (eq? here 0)
-		      (eq? saved-process 0))
-		  (= (current-wind-count) saved-wind-count))
-	     ;; The common case: no other process's windings, and none
-	     ;; of this one's above the catch, so UNWIND would only
-	     ;; store the windings back as they are.
-	     (set-current-fluid-bindings bindings)
-	     (%throw tag value))
+		      (eq? saved-process 0)))
+	     (%foreign-throw))
 	    (else
-	     (unless (or (eq? here saved-process)
-			 (eq? here 0)
-			 (eq? saved-process 0))
+	     ;; No windings above the catch is the common case, and
+	     ;; UNWIND would only store them back as they are.
+	     (unless (= (current-wind-count) saved-wind-count)
 	       (unwind (current-windings) (current-wind-count)
-		       (process-base-wind-count here))
-	       (%store-process saved-process))
-	     (unwind (current-windings) (current-wind-count) saved-wind-count)
+		       saved-wind-count))
 	     (set-current-fluid-bindings bindings)
 	     (%throw tag value))))))
 
