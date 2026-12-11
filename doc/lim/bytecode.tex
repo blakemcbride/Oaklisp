@@ -115,6 +115,16 @@ require any inline argument actually have ``argless instruction'' in
 their instruction field and use the argument field to code for the
 actual instruction.
 
+The eight bits are limits of the language too.  A method reaches at
+most 255 values on its stack, its arguments, local variables and
+temporaries together, through \texttt{load-stk} and \texttt{store-stk}; it
+takes at most 255 parameters (\texttt{check-nargs}), a closure captures
+at most 255 variables (\texttt{load-env}) and a type has at most 255
+instance variables of its own (\texttt{load-bp}).  The compiler refuses
+code past them, naming the instruction.  A call passes any number of
+arguments: past 255 the count goes through the \texttt{nargs}
+register rather than \texttt{store-nargs}.
+
 Some instructions, eg.\ \df{load-imm}, require a complete arbitrary
 reference as an inline argument.  This in incorporated, aligned,
 directly in the instruction stream.  See Section~\ref{sec:codeblock}

@@ -229,7 +229,7 @@
 			    (aux (cdr input) (+ addr 1)
 				 (cons (construct-instruction
 					opcode-field
-					(unsigned-arg (second this))) output)
+					(unsigned-arg (second this) this)) output)
 				 label-alist patch-alist resolution-alist))
 			   ((eq? arg-field-descriptor 'signed)
 			    (aux (cdr input) (+ addr 1)
@@ -474,9 +474,24 @@
 	(+ old (* (signed-arg distance) 256))
 	nil)))
 
-(define (unsigned-arg x)
+(define (unsigned-arg x . instr)
   (cond ((or (< x 0) (> x 255))
-	 (error "~D is out of range for an unsigned arg.~%" x))
+	 (if (null? instr)
+	     (error "~D is out of range for an unsigned arg.~%" x)
+	     ;; Which limit of the language that is (BC-15).
+	     (let ((op (car (car instr))))
+	       (error "Instruction ~S: ~D is out of range (0 to 255)~A.~%"
+		      (car instr) x
+		      (cond ((memq op '(load-stk store-stk swap blast pop))
+			     "; a method reaches at most 255 values on its stack: arguments, local variables and temporaries")
+			    ((memq op '(load-env store-env make-env-loc
+					make-closed-environment))
+			     "; a closure captures at most 255 variables")
+			    ((memq op '(check-nargs check-nargs-gte))
+			     "; a method takes at most 255 parameters")
+			    ((memq op '(load-bp store-bp make-bp-loc))
+			     "; a type has at most 255 instance variables of its own")
+			    (else ""))))))
 	(else x)))
 
 (define (signed-arg x)

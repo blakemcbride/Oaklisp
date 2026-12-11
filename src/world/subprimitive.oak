@@ -105,25 +105,29 @@
 	       (fixnum) x y)
     (%crunch x y)))
 
+;;; These three answer by the word size of the machine they run on, so
+;;; they are not folded at compile time, as rotations are not
+;;; (numbers.oak): a cross compile would answer for the host (BC-15).
+
 (define-constant most-negative-fixnum?
-  (add-method ((make-foldable-open-coded-operation '((most-negative-fixnum?))
-						   1 1)
+  (add-method ((make-open-coded-operation '((most-negative-fixnum?))
+					  1 1)
 	       (object) x)
     (most-negative-fixnum? x)))
 
 (define-constant fx-plus
-  (add-method ((make-foldable-open-coded-operation '((fx-plus)) 2 1)
+  (add-method ((make-open-coded-operation '((fx-plus)) 2 1)
 	       (fixnum) x y)
     (if (eq? (get-type y) fixnum)
 	(fx-plus x y)
 	(error "Illegal second arg ~S to FX-PLUS." y))))
 
 (define-constant fx-times
-  (add-method ((make-foldable-open-coded-operation '((fx-times)) 2 1)
+  (add-method ((make-open-coded-operation '((fx-times)) 2 1)
 	       (fixnum) x y)
     (if (eq? (get-type y) fixnum)
 	(fx-times x y)
-	(error "Illegal second arg ~S to FX-PLUS." y))))
+	(error "Illegal second arg ~S to FX-TIMES." y))))
 
 (define-constant get-argline-char
   (add-method ((make-open-coded-operation '((get-argline-char)) 2 1)
@@ -268,7 +272,12 @@
 		(lambda (n)
 		  (if (< n 2)
 		      (error "A function passed ~D arguments can't return it's second." n)
-		      (list (list 'load-stk 1) (list 'blt-stk 1 n))))
+		      ;; BLT-STK drops at most 16 (BC-15).
+		      (cons (list 'load-stk 1)
+			    (iterate aux ((n n))
+			      (if (> n 16)
+				  (cons (list 'blt-stk 1 16) (aux (- n 16)))
+				  (list (list 'blt-stk 1 n)))))))
 		nil 1)
 	       (object) a b . args)
     (listify-args car b . args)))

@@ -456,6 +456,30 @@
 		  (lambda () (load ""))))
        '(#t #t #t))
 
+;;; BC-15: SECOND-ARG of more than 16 arguments asked for a BLT-STK out
+;;; of range, and a method past the stack's 255 values was refused with
+;;; "256 is out of range for an unsigned arg", naming no limit.
+(define (rg-bc15 x)
+  (second-arg (car x) (cadr x) (car x) (car x) (car x) (car x) (car x)
+	      (car x) (car x) (car x) (car x) (car x) (car x) (car x)
+	      (car x) (car x) (car x) (car x) (car x) (car x) (car x)))
+(check "BC-15: SECOND-ARG of 21 arguments" (rg-bc15 '(1 2)) 2)
+(check "BC-15: past 255 values on the stack"
+       (let ((vars (iterate aux ((i 299) (l '()))
+		     (if (< i 0)
+			 l
+			 (aux (- i 1) (cons (list (intern
+						   (format #f "RG-V~D" i))
+						  '(car x))
+					    l))))))
+	 (number? (subsequence? "255 values on its stack"
+				(rg-report
+				 (lambda ()
+				   (eval `(lambda (x) (let* ,vars
+							(list rg-v0 rg-v299)))
+					 system-locale))))))
+       #t)
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"
