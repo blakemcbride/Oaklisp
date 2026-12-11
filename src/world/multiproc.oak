@@ -1136,11 +1136,23 @@
       (error "MAKE-THREAD: no OS thread could be started (an emulator without threads?)~%"))
     t))
 
+;;; The timeout of a wait, as %THREAD-PARK takes it, from the wait's
+;;; rest argument.  One that has run out already is no wait (TH-18: a
+;;; negative one was none at all, and waited forever).
+(define (%wait-timeout l)
+  (let ((ms (if (null? l) #f (car l))))
+    (cond ((not ms) #f)
+	  ((not (integer? ms))
+	   (error "A timeout is a number of milliseconds, not ~S.~%" ms))
+	  ((negative? ms) 0)
+	  ((not (fixnum? ms)) most-positive-fixnum)
+	  (else ms))))
+
 ;;; The thread's value, waiting for it; with a timeout in milliseconds,
 ;;; #f if it is still running when that runs out.  A thread that
 ;;; failed makes its error the joiner's.
 (add-method (thread-join (thread name state value lock waiters) self . timeout)
-  (iterate wait ((ms (if (null? timeout) #f (car timeout))))
+  (iterate wait ((ms (%wait-timeout timeout)))
     ;; #t once it has finished, else the OS thread this process
     ;; parks, alarms off until it is parked (see START).
     (let ((me (%guard lock
@@ -1209,7 +1221,7 @@
 ;;; notify is ever spent on a waiter that has gone.
 
 (add-method (condition-wait (condition-variable waiters lock) self m . timeout)
-  (let* ((ms (if (null? timeout) #f (car timeout)))
+  (let* ((ms (%wait-timeout timeout))
 	 (ticket (%guard lock
 			 (lambda ()
 			   (%disable-alarms)	; until parked (see START)

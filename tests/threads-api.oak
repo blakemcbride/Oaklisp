@@ -347,6 +347,16 @@
 	 (list joined over?))
        '(#f #t))
 
+;;; TH-18: a negative timeout waited forever.
+(check "TH-18: negative timeouts"
+       (let ((th (make-thread (lambda () (thread-sleep 300) 'done)))
+	     (m (make mutex))
+	     (cv (make condition-variable)))
+	 (list (thread-join th -1)
+	       (with-mutex m (condition-wait cv m -1))
+	       (thread-join th)))
+       '(#f #f done))
+
 ;;; TH-14: a throw to a catch of another process is an error in the
 ;;; thrower, before any cleanup: here it ran the joiner's on the
 ;;; thread, and the program ended.  So is calling a continuation of
