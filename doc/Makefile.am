@@ -67,8 +67,8 @@ EXTRA_DIST += examples/bank-example.oak examples/change.oak		\
  lang/control.tex lang/cover.tex lang/dynamic.tex			\
  lang/graphic-numhier.tex lang/graphic-seqhier.tex lang/intro.tex	\
  lang/io.tex lang/locales.tex lang/methods.tex lang/misc.tex		\
- lang/numbers.tex lang/sequences.tex lang/sides.tex lang/types.tex	\
- lang/user.tex lim/admin.tex lim/boot.tex lim/bytecode.tex		\
+ lang/numbers.tex lang/sequences.tex lang/sides.tex lang/threads.tex	\
+ lang/types.tex lang/user.tex lim/admin.tex lim/boot.tex lim/bytecode.tex		\
  lim/compiler.tex lim/cover.tex lim/dataform.tex lim/intro.tex		\
  lim/language.tex lim/methods.tex lim/oaklevel.tex lim/stack.tex	\
  mandefs.tex manprelude.tex oakman.bib $(LATEX_PDFS)
