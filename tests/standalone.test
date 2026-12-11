@@ -138,6 +138,33 @@ grep -E '^(PASS|FAIL)' wp-ir-x.raw > wp-ir-x.got
 cmp wp.want wp-ir-x.got \
   || { diff wp.want wp-ir-x.got | head; fail "wp-ir-x output differs"; }
 echo "ok wp-ir-x ($(grep -c '^PASS' wp-ir-x.got) checks, whole program, lowered)"
+# A run of C locals that ends with its last local popped, as an inlined
+# call for effect leaves it, ends its reservation of stack room too
+# (NC-11: the next run spilled past the end of the stack buffer).  The
+# calls are pushed up to it, a word further each time.
+cat > nc11.oak <<'EOF'
+(define (note x) 'ok)
+(define (pick n b c d e f g h i j k l m o p q) (vector q))
+(define (deep n a1 a2 a3 a4 a5 a6 a7 a8 a9 a10
+		a11 a12 a13 a14 a15 a16 a17 a18 a19 a20)
+  (if (= n 0)
+      0
+      (block (note 2)
+	     (pick 'a 'b 'c 'd 'e 'f 'g 'h #f #f #f #f #f #f #f #f)
+	     (+ 1 (deep (- n 1) #f #f #f #f #f #f #f #f #f #f
+			#f #f #f #f #f #f #f #f #f #f)))))
+(define (shift k)
+  (if (= k 0)
+      (deep 300 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20)
+      (+ 1 (shift (- k 1)))))
+(dotimes (k 23) (format #t "~D " (shift k)))
+EOF
+"$OAKC" -w --ir nc11.oak -o nc11-x >oakc.log 2>&1 \
+  || { cat oakc.log; fail "oakc -w --ir failed for nc11-x"; }
+out=$(OAKWORLD=/nonexistent ./nc11-x) || fail "nc11-x exited nonzero"
+test "$out" = "$(seq -s ' ' 300 322) " \
+  || fail "nc11-x printed '$out', wanted 300 to 322"
+echo "ok nc11-x (whole program, lowered, the stack's end)"
 "$OAKC" -w bench-tak.oak --eval '(print (bench) standard-output)' \
   -o tak-w-x >oakc.log 2>&1 \
   || { cat oakc.log; fail "oakc -w failed for tak-w-x"; }

@@ -1029,6 +1029,14 @@
 		  (emit (format #f "*++sp = ~A;" v)))
 		(set! vtemps '())
 		(set! run-live #f))
+	       ;; Before the ordinary emission: no values left in locals,
+	       ;; and no reservation left open either, even when the
+	       ;; run's last local has been popped -- what is emitted
+	       ;; next pushes into that room, and a later run would
+	       ;; have gone on spilling into it unreserved, past the
+	       ;; end of the stack buffer (NC-11).
+	       ((end-run)
+		(when run-live (spill)))
 	       ;; The C of logical cell SP[-K], and the ON_NEED a
 	       ;; memory touch there wants (STACK_UNFLUSH cannot
 	       ;; collect, so reading memory mid-run is safe).
@@ -1533,12 +1541,12 @@
 	    (format body "  /* ~A */~%" (native-c-identifier (#^string op)))
 	    (if excluded?
 	      (block
-		(when (and #*native-ir? (> (temps) 0)) (spill))
+		(end-run)
 		(escape "" instr))
 	      (if (and #*native-ir? (ir-emit op instr branch-next))
 		'lowered
 	      (block
-		(when (and #*native-ir? (> (temps) 0)) (spill))
+		(end-run)
 	      (case op
 	      ((noop))
 	      ((check-nargs)
