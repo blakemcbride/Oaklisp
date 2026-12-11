@@ -205,20 +205,27 @@ Synchronization primitives (all in `multiproc.oak`):
 - **Futures**: Lazy evaluation with dependent process queue;
   auto-scheduled computation (`future`'s process runs
   `%future-start`, which computes unless a force has claimed it).  A
+  force of a future no process is computing claims it and computes it
+  itself, as the process that wants it, so a throw out of the body is
+  an ordinary one; it and any exit but the normal one give the claim
+  up, and one of those waiting takes it.  Forced from its own body a
+  future computes again, and the first value is kept (TH-13).  A
   body's error is caught by `%future-compute` and kept (flag
   `failed`); every force signals it again in the forcer, where its
   handlers are, and the waiters are woken as for a value (TH-4).  A
-  force claims the future and sets up its process before it is
-  published, with alarms off until it has queued it and started
-  another (TH-5); `qappend` empties the queue it moves, so a
-  finished future's waiters are not kept twice (TH-3: every later
-  entry leaked).
+  force of one another process is computing suspends itself
+  (`%suspend`) with alarms off from queueing its continuation until
+  it has started another process (TH-5); `qappend` empties the queue
+  it moves, so a finished future's waiters are not kept twice (TH-3:
+  every later entry leaked).
 - **Scheduler**: Global `*scheduleQ*` protected by mutex + alarm
   disable.  `pause()` does `call/cc` context switch.  `start` (the
   end of a `process-run-fn` process, `force` and a semaphore's `wait`
   suspending theirs) with nothing queued waits as an idle scheduler
   while another OS thread may queue something; returning would run
-  on in a dead extent.
+  on in a dead extent.  With no other OS thread it is a deadlock, and
+  the process suspended last (`*suspended*`) is resumed to signal an
+  error (TH-13).
 - **Pinned processes**: a `make-thread` thread's process is a
   `pinned-process`, whose stack ends in that OS thread's exit, so it
   never enters a scheduler queue: `pause` only yields the OS thread,

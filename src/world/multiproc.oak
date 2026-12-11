@@ -47,6 +47,11 @@
 (define (qempty? q)
   (null? (car q)))
 
+(define (qdelete obj q)
+  (set! (car q) (delq obj (car q)))
+  (unless (null? (car q))
+    (set! (cdr q) (last-pair (car q)))))
+
 ;;; potpourri.oak
 
 (set! #*fancy-references #t)
@@ -462,8 +467,10 @@
 ;;; the scheduler.
 
 (define (init-threads-at-boot)
-  ;; A world dumped with scheduler threads parked has their indices.
+  ;; A world dumped with scheduler threads parked has their indices;
+  ;; and what was suspended in that run is no part of a deadlock here.
   (set! *idle-schedulers* '())
+  (set! *suspended* '())
   (if (%threads-enabled?)
       (init-thread-infrastructure)
       (init-process-object)))
@@ -562,13 +569,14 @@
 
 ;;; Run the next queued process.  Its callers -- a process made by
 ;;; PROCESS-RUN-FN at its end, FORCE and a semaphore's WAIT suspending
-;;; theirs -- have nothing to return to: the caller's own continuation
-;;; is in a queue (a future's waiters, a semaphore's) or done.  So with
-;;; nothing queued and another OS thread that may queue something (the
-;;; one computing the future, say), wait for it as an idle scheduler,
-;;; parked; returning would run on in a dead extent, and the queued
-;;; continuation run a second time later.  Alone, there is nothing to
-;;; wait for.
+;;; theirs (%SUSPEND) -- have nothing to return to: the caller's own
+;;; continuation is in a queue (a future's waiters, a semaphore's) or
+;;; done, and returning would run on in a dead extent, the queued
+;;; continuation a second time later.  So with nothing queued and
+;;; another OS thread that may queue something (the one computing the
+;;; future, say), wait for it as an idle scheduler, parked.  Alone, it
+;;; is a deadlock: no process is left that could resume those that are
+;;; suspended, and the last of them is resumed to be told so (TH-13).
 ;;;
 ;;; A process that names its OS thread somewhere (by %THREAD-INDEX) for
 ;;; a waker and then parks keeps alarms off from the one to the other:
@@ -594,10 +602,51 @@
 	     (set! *idle-schedulers* (delq me *idle-schedulers*))
 	     (release-scheduler)
 	     (retry)))
-	  (else
+	  ((null? *suspended*)
 	   (%reset-alarm-counter)
 	   (release-scheduler)
-	   '()))))
+	   '())
+	  (else
+	   (let ((deadlocked (pop *suspended*)))
+	     (%store-process (caar deadlocked))
+	     (%reset-alarm-counter)
+	     (release-scheduler)
+	     ((cdr deadlocked)))))))
+
+;;; The suspended processes, the last one first: each the entry, a
+;;; (process . thunk), that is in some queue for whoever resumes it, and
+;;; a thunk to resume it in a deadlock.  Under the scheduler's lock.
+(define *suspended* '())
+
+;;; Suspend the current process, which holds the mutex M, into Q and
+;;; let go of M: #t when something has resumed it.  In a deadlock #f,
+;;; the process off Q again and holding M.
+(define (%suspend q m)
+  (let* ((entry (cons (current-process) #f))
+	 (resumed
+	  (call/cc
+	   (lambda (c)
+	     (set! (cdr entry) (lambda () (c #t)))
+	     (acquire-scheduler)
+	     (push *suspended* (cons entry (lambda () (c #f))))
+	     (release-scheduler)
+	     ;; Alarms off from publishing the continuation until START
+	     ;; has the scheduler: preempted between, the process was
+	     ;; queued a second time by the alarm's PAUSE while another
+	     ;; OS thread resumed the published one there (TH-5).
+	     (%disable-alarms)
+	     (enqueue entry q)
+	     (release-mutex m)
+	     (start)))))
+    (cond (resumed
+	   (acquire-scheduler)
+	   (set! *suspended* (del (lambda (e s) (eq? e (car s)))
+				  entry *suspended*))
+	   (release-scheduler))
+	  (else
+	   (acquire-mutex m)
+	   (qdelete entry q)))
+    resumed))
 
 
 ;;; pause causes a context switch. here is an easier-to-read version,
@@ -650,7 +699,8 @@
   (enqueue (cons (make process)
 		 (lambda ()
 		   (apply fn args)
-		   (start)))
+		   (start)
+		   (exit 1 "No process is left to run.~%")))
 	   *scheduleQ*)
   (release-scheduler)
   nil)
@@ -827,22 +877,10 @@
 	     (unless (car woken)
 	       (%thread-park %mutex-park-ms)
 	       (park)))))
-	(else
-	 ;; add to s-Q and block until woken
-	 (call/cc (lambda (c)
-		    ;; Alarms off from publishing the continuation until
-		    ;; START has the scheduler: preempted between, the
-		    ;; process was queued a second time by the alarm's
-		    ;; PAUSE while a SIGNAL on another OS thread resumed
-		    ;; the published one there (TH-5).
-		    (%disable-alarms)
-		    ;; since context switching preserves current-process,
-		    ;; we should be able to just grab and go
-		    (enqueue (cons (current-process)
-				   (lambda () (c nil)))
-			     s-Q)
-		    (release-mutex self)
-		    (start)))))
+	((not (%suspend s-Q self))
+	 (set! s-value (+ s-value 1))
+	 (release-mutex self)
+	 (error "Deadlock: no process is left to signal the semaphore.~%")))
   nil)
 
 ;;; WARNING: make sure that no other virtual process acquires a
@@ -877,41 +915,51 @@
 
 
 (define-instance future-obj type
-  '(flag val scheduled? dependantsQ sched-policy err-policy)
+  '(flag val claim dependantsQ sched-policy err-policy)
   (list forcible mutex))
 
-(add-method (initialize (future-obj flag val scheduled? dependantsQ sched-policy err-policy) self oper)
-  (set! scheduled? (make test-and-settable))
+(add-method (initialize (future-obj flag val claim dependantsQ sched-policy err-policy) self oper)
+  (set! flag #f)			; then DONE, or FAILED
+  (set! val oper)			; then the value, or the condition
+  (set! claim #f)			; or (process), the one computing it
   (set! dependantsQ (make-queue))
   (set! sched-policy 'unused)
   (set! err-policy 'unused)
-  (set! flag #f)
-  (set! val oper)
   ;;(^super forcible initialize self)
   (^super mutex initialize self)
   self)
 
-;;; The computation, by whoever claimed it (SCHEDULED?): the value
-;;; stored, and the processes waiting for it handed to the scheduler.
+;;; The computation, by the current process: THUNK's value stored, and
+;;; the processes waiting for it handed to the scheduler.  MINE is the
+;;; claim this process has put on the future for it, or #f in a force
+;;; out of the future's own body: the first of those to finish decides
+;;; the value.
+;;;
+;;; An error out of the body is an outcome as a value is.  It left the
+;;; future unfinished for good, its waiters never woken, and later
+;;; forces answering () or hanging (TH-4).  So did a throw (TH-13): on
+;;; any exit but the normal one the claim is given up, and the waiters
+;;; woken for one of them to take.
 (define-instance %future-compute operation)
-(add-method (%future-compute (future-obj flag val dependantsQ) self)
-  ;; FLAG becomes DONE, VAL the value, or FAILED and the condition: an
-  ;; error out of the body left the future unfinished for good, its
-  ;; waiters never woken, and later forces answering () or hanging
-  ;; (TH-4).
-  (let ((outcome (catch-errors (general-error (lambda (e) (cons 'failed e)))
-		   (cons 'done (val)))))
-    (acquire-mutex self)
-    (set! flag (car outcome))
-    (set! val (cdr outcome))
-    (release-mutex self)
-    ;; at this point no more people will
-    ;; be trying to add themselves...
-    (acquire-scheduler)
-    (qappend *scheduleQ* dependantsQ)
-    (release-scheduler)))
-
-(define-instance %force-process operation)
+(add-method (%future-compute (future-obj flag val claim dependantsQ)
+			     self mine thunk)
+  (wind-protect
+    '()
+    (let ((outcome (catch-errors (general-error (lambda (e) (cons 'failed e)))
+		     (cons 'done (thunk)))))
+      (acquire-mutex self)
+      (unless flag
+	(set! val (cdr outcome))
+	(set! flag (car outcome)))
+      (release-mutex self))
+    (block
+      (acquire-mutex self)
+      (when (and mine (eq? claim mine))
+	(set! claim #f))
+      (acquire-scheduler)
+      (qappend *scheduleQ* dependantsQ)
+      (release-scheduler)
+      (release-mutex self))))
 
 ;;; A finished future's value, or its body's error signaled again, in
 ;;; every force.
@@ -921,73 +969,48 @@
       (error "The future's computation failed: ~A~%" (%condition-string val))
       val))
 
-(add-method (force (future-obj flag val scheduled?) self)
-  (if (%process-pinned? (%load-process))
-      ;; A thread of the program's own computes the value itself when no
-      ;; one has begun to, else waits for it parked: it may not suspend
-      ;; its process into the queues below, from which another OS thread
-      ;; would resume it.
-      (block
-	(when (test-and-set scheduled? null? #t)
-	  (%future-compute self))
-	(iterate wait ()
-	  (acquire-mutex self)
-	  (let ((done flag))
-	    (release-mutex self)
-	    (cond (done (%future-result self))
-		  (else (%thread-park 1)
-			(wait))))))
-      (%force-process self)))
-
-(add-method (%force-process (future-obj flag val scheduled? dependantsQ) self)
-  ;; Run whatever the scheduler still holds before suspending.  A
-  ;; waiter left in the queue and resumed later runs the next fresh
-  ;; thunk on its own dead stack extent, where this caller's catch
-  ;; frames do not exist, and a throw out of the forced body then
-  ;; unwinds into garbage.  The preemptive alarm usually drains the
-  ;; queue first, which is why this almost never showed; draining here
-  ;; makes it certain, preemption or not.
-  (iterate drain ((i 0))
-    (unless (or (qempty? *scheduleQ*) (= i 100))
-      (pause)
-      (drain (+ i 1))))
-  (acquire-mutex self) ; this mutex prevents dependants from enqueueing badly
-  (if flag
-      (block (release-mutex self)
-	     (%future-result self))
-      (block
-	(call/cc (lambda (c)
-		   ;; someone claim responsibility for and initiate future
-		   ;; computation (before the continuation is published:
-		   ;; PROCESS-RUN-FN turns alarms on again, and the
-		   ;; computation waits for this mutex to store its value)
-		   (let ((schedule? (test-and-set scheduled? null? #t)))
-		     (when schedule?
-		       (process-run-fn (lambda () (%future-compute self))
-				       nil)))
-		   ;; Alarms off from publishing the continuation until
-		   ;; START has the scheduler: preempted between, the
-		   ;; process was queued a second time by the alarm's PAUSE
-		   ;; while the computation, done on another OS thread,
-		   ;; resumed the published one there (TH-5).
-		   (%disable-alarms)
-		   ;; suspend the current task into the destination queue
-		   (enqueue (cons (current-process);; process calling force
-				  (lambda () (c #f)))
-			    dependantsQ)
-		   (release-mutex self) ; now that we're enqueued, we're safe
-		   (start)))
-	;; Resumed once the future is finished: its value, or its error
-	;; signaled here, where the caller's handlers are.
-	(%future-result self))))
+;;; The value, computed here if no process is computing it, or this one
+;;; is: forced from its own body, a future computes another time.
+;;; Computing it here, as the process that wants it, leaves an exit out
+;;; of the body an ordinary one.  If another process is computing it,
+;;; wait for that.  A process pinned to its OS thread waits parked: it
+;;; may not suspend into a queue, from which another OS thread would
+;;; resume it.
+(add-method (force (future-obj flag val claim dependantsQ) self)
+  (iterate again ()
+    (acquire-mutex self)
+    (cond (flag
+	   (release-mutex self)
+	   (%future-result self))
+	  ((or (not claim) (eq? (car claim) (%load-process)))
+	   (let ((mine (if claim #f (list (%load-process))))
+		 (thunk val))
+	     (when mine (set! claim mine))
+	     (release-mutex self)
+	     (%future-compute self mine thunk)
+	     (%future-result self)))
+	  ((%process-pinned? (%load-process))
+	   (release-mutex self)
+	   (%thread-park 1)
+	   (again))
+	  ((%suspend dependantsQ self)
+	   (again))
+	  (else
+	   (release-mutex self)
+	   (error "Deadlock: the process computing the future cannot go on.~%")))))
 
 ;;; FUTURE's process: the computation, unless a force has claimed it
 ;;; first.  Not a FORCE, which would signal the body's error again in
 ;;; a process with no handler for it: the error is for the forcers.
 (define-instance %future-start operation)
-(add-method (%future-start (future-obj scheduled?) self)
-  (when (test-and-set scheduled? null? #t)
-    (%future-compute self)))
+(add-method (%future-start (future-obj flag val claim) self)
+  (acquire-mutex self)
+  (let ((mine (and (not flag) (not claim) (list (%load-process))))
+	(thunk val))
+    (when mine (set! claim mine))
+    (release-mutex self)
+    (when mine
+      (%future-compute self mine thunk))))
 
 (define-syntax delay
   (lambda (form)

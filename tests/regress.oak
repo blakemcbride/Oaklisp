@@ -167,6 +167,76 @@
 		 (force busy2)))
        0)
 
+;;; TH-13: a promise whose body is left by a throw is computed again
+;;; when forced again, by whoever is waiting for it too; one forced from
+;;; its own body computes again, and the first value is kept (R7RS).
+;;; They answered the body's thunk.
+(check "TH-13 a promise left by a throw"
+       (let* ((x #t)
+	      (p #f)
+	      (r (catch k
+		   (set! p (delay (if x (k 1) 5)))
+		   (force p))))
+	 (set! x #f)
+	 (list r (force p) (force p)))
+       '(1 5 5))
+(check "TH-13 a promise another process waits for, left by a throw"
+       (let* ((first? #t)
+	      (out #f)
+	      (p (delay (cond (first? (set! first? #f)
+				      (dotimes (i 5) (pause))
+				      (out 'left))
+			      (else 'computed))))
+	      (f (future (force p)))
+	      (r (catch k (set! out k) (force p))))
+	 (list r (force f) (force p)))
+       '(left computed computed))
+(check "TH-13 a promise forced from its own body"
+       (let* ((n 0)
+	      (p #f))
+	 (set! p (delay (if (< n 3) (block (set! n (+ n 1)) (force p)) n)))
+	 (list (force p) (force p)))
+       '(3 3))
+(check "TH-13 a re-entrant promise keeps its first value"
+       (let* ((x 5)
+	      (n 0)
+	      (p #f)
+	      (f #f))
+	 (set! p (delay (block (set! n (+ n 1))
+			       (if (> n x) n (force p)))))
+	 (set! f (force p))
+	 (set! x 10)
+	 (list f (force p)))
+       '(6 6))
+
+;;; TH-13: with no other process to run, a wait that nothing can end is
+;;; an error, where it returned at once, and once more when the
+;;; semaphore was signaled or the future done.
+(define rg-th13-waits 0)
+(check "TH-13 a deadlock on a semaphore"
+       (let* ((s (make semaphore))
+	      (r (rg-caught (lambda () (wait s)))))
+	 (set! rg-th13-waits (+ rg-th13-waits 1))
+	 (signal s)
+	 (wait s)
+	 (pause)
+	 (list r rg-th13-waits))
+       '(caught 1))
+(check "TH-13 a deadlock on a future"
+       (let* ((s (make semaphore))
+	      (f (future (block (wait s) 'waited))))
+	 (dotimes (i 5) (pause))
+	 (let ((r (rg-caught (lambda () (force f)))))
+	   (signal s)
+	   (list r (force f))))
+       '(caught waited))
+(check "TH-13 a future that waits for nothing"
+       (let* ((s (make semaphore))
+	      (f (future (wait s))))
+	 (list (rg-caught (lambda () (force f)))
+	       (rg-caught (lambda () (force f)))))
+       '(caught caught))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

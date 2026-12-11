@@ -445,13 +445,14 @@ traps (`NTRAP ...`) in non-FAST builds; `#*native-exclusions` (a list
 of instruction names, or `(all)`) makes the translator escape those
 instructions to the emulator - a bisection aid for mixed mode only.
 
-`force` in multiproc.oak drains the scheduler queue before
-suspending: a waiter left in the queue and resumed later would run the
-next fresh thunk on its own dead stack extent, so a throw out of a
-forced promise body would unwind into garbage.  Bytecode rarely meets
-this because alarm preemption tends to drain the queue first.  `start`
-never returns on an empty queue while another OS thread may queue
-something (it parks as an idle scheduler), for the same reason.  A
+`force` in multiproc.oak computes a future no process has claimed in
+the forcer's own process: a process run by `start` runs on the dead
+stack extent of the one that suspended, so a throw out of a forced
+promise body used to unwind into garbage.  Any exit out of the body
+gives the claim up.  `start` never returns into such an extent: on an
+empty queue it parks as an idle scheduler while another OS thread may
+queue something, and else resumes the process suspended last
+(`*suspended*`) with a deadlock error.  A
 `make-thread` thread's process is a `pinned-process`: its stack ends in
 its OS thread's exit, so it never enters a scheduler queue (`pause`
 only yields, mutex and semaphore waits park, `force` computes or waits
