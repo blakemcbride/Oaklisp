@@ -544,7 +544,22 @@ extern void ms_verify_log_alloc(ref_t *p, int path, size_t words);
 #define SATB_BARRIER(addr, v) ((void)0)
 #define SATB_READ_WEAK(v) ((void)0)
 #define SATB_READ_RAW(v) ((void)0)
-#define SATB_STORE(addr, v) (*(addr) = (v))
+#define SATB_STORE(addr, v) HEAP_STORE((addr), (v))
+#endif
+
+/* The store of SATB_STORE.  With threads, a release store: what the
+   thread wrote before it -- the fields of the new object V points to,
+   or all that a mutex guarded, when this is the store that frees it --
+   is seen by a thread that sees V (TH-19; it reads V with a plain load,
+   and what V points to through V, or takes the mutex with
+   TEST-AND-SET-LOCATIVE's compare-and-swap).  On x86 every store is
+   one. */
+#ifdef THREADS
+#define HEAP_STORE(addr, v) OAK_STORE_RELEASE((addr), (v))
+#elif defined(USE_MARK_SWEEP)
+#define HEAP_STORE(addr, v) OAK_STORE_RELAXED((addr), (v))
+#else
+#define HEAP_STORE(addr, v) (*(addr) = (v))
 #endif
 
 /* V, read through the weak pointer WP (wp_to_ref): logged during a

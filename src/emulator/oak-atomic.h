@@ -103,7 +103,8 @@ static inline int CTZ64(uint64_t x) {
  *   OAK_ATOMIC_LOAD_REF(ptr)            - atomic load with acquire semantics
  *   OAK_ATOMIC_STORE_REF(ptr, val)      - atomic store with release semantics
  *   OAK_ATOMIC_CAS_SIZE(ptr, expp, val) - compare-and-swap on a size_t,
- *                                         acquire on success; on failure
+ *                                         acquire and release on
+ *                                         success; on failure
  *                                         *expp gets the value seen
  *   OAK_ATOMIC_FENCE_ACQUIRE(), OAK_ATOMIC_FENCE_RELEASE()
  *
@@ -147,7 +148,7 @@ static inline int CTZ64(uint64_t x) {
 #define OAK_ATOMIC_CAS_SIZE(ptr, expp, val) \
     atomic_compare_exchange_strong_explicit((_Atomic size_t *)(ptr), \
 					    (size_t *)(expp), (val), \
-					    memory_order_acquire, \
+					    memory_order_acq_rel, \
 					    memory_order_relaxed)
 
 #define OAK_ATOMIC_FENCE_ACQUIRE() atomic_thread_fence(memory_order_acquire)
@@ -199,7 +200,7 @@ static inline int CTZ64(uint64_t x) {
 
 #define OAK_ATOMIC_CAS_SIZE(ptr, expp, val) \
     __atomic_compare_exchange_n((ptr), (expp), (val), 0, \
-				__ATOMIC_ACQUIRE, __ATOMIC_RELAXED)
+				__ATOMIC_ACQ_REL, __ATOMIC_RELAXED)
 
 #define OAK_ATOMIC_FENCE_ACQUIRE() __atomic_thread_fence(__ATOMIC_ACQUIRE)
 #define OAK_ATOMIC_FENCE_RELEASE() __atomic_thread_fence(__ATOMIC_RELEASE)

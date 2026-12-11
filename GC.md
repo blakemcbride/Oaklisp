@@ -914,8 +914,12 @@ verify mode's mark reads a fresh object's fields as they are.
 locative names, a cache -- is `SATB_STORE(addr, v)` in C and
 `ON_STORE(addr, v)` in generated C: the barrier (`SATB_BARRIER`),
 before the store so that it reads the old value, then the store
-itself, a relaxed atomic one, since a marker may be reading the
-word.  A store into a stack or a register is not barriered.
+itself (`HEAP_STORE`), an atomic one, since a marker may be reading
+the word, and with threads a release store: a thread that sees the
+ref sees the fields of the new object it names, and the store that
+frees a mutex follows all the stores made holding it.  That matters
+where the machine may reorder stores (arm64, POWER); on x86 a release
+store is a plain one.  A store into a stack or a register is not barriered.
 native-parity.test greps the generated C for raw stores; the
 interpreter's ten sites are listed above.
 

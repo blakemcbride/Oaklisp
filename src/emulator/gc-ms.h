@@ -346,15 +346,15 @@ void satb_log_value(ref_t v);
 #define SATB_READ_RAW(v) SATB_READ_WEAK(v)
 
 /* A store of V into the heap word at ADDR: the barrier, then the
-   store as an atomic one (relaxed), since a concurrent mark may be
-   reading the word -- a plain store would be a data race, undefined
-   however benign on the machine.  Every store of a ref into an
-   existing heap object goes through this. */
+   store as an atomic one (HEAP_STORE, data.h), since a concurrent mark
+   may be reading the word -- a plain store would be a data race,
+   undefined however benign on the machine.  Every store of a ref into
+   an existing heap object goes through this. */
 #undef SATB_STORE
 #define SATB_STORE(addr, v) \
     do { ref_t *_satb_a = (addr); ref_t _satb_v = (v); \
 	 SATB_BARRIER(_satb_a, _satb_v); \
-	 OAK_STORE_RELAXED(_satb_a, _satb_v); } while (0)
+	 HEAP_STORE(_satb_a, _satb_v); } while (0)
 
 
 /* ------------------------------------------------------------------ */
