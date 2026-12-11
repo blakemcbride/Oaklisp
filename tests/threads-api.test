@@ -162,6 +162,34 @@ leaving "$OAKLISP" --batch --world "$OAKWORLD" -- --locale system-locale \
   --load leave --exit
 echo "exits with a thread blocked pass"
 
+# A thread that calls EXIT while the prompt is being edited leaves the
+# terminal as it was (IO-15).
+if python3 -c 'import pty, termios' 2>/dev/null; then
+  limit 60 python3 - "$OAKLISP" "$OAKWORLD" <<'EOF' > terminal.out 2>&1 \
+    || { cat terminal.out; fail "the terminal after a thread's exit"; }
+import os, pty, select, sys, termios
+m, s = pty.openpty()
+was = termios.tcgetattr(s)
+pid = os.fork()
+if pid == 0:
+    os.setsid()
+    for fd in (0, 1, 2):
+        os.dup2(s, fd)
+    os.execv(sys.argv[1], [sys.argv[1], "--world", sys.argv[2], "--"])
+os.write(m, b"(make-thread (lambda () (thread-sleep 1000) (exit 3)))\n")
+while True:
+    if select.select([m], [], [], 0.1)[0]:
+        sys.stdout.write(os.read(m, 4096).decode("latin-1"))
+    done, status = os.waitpid(pid, os.WNOHANG)
+    if done:
+        break
+sys.exit(status != 3 << 8 or termios.tcgetattr(s)[3] != was[3])
+EOF
+  echo "exit at the prompt passes"
+else
+  echo "no python3; the prompt leg skipped"
+fi
+
 # And in an executable, whose streams are native code.
 if test -f "$top_builddir/src/world/native/liboaknat.a"; then
   cp "$testdir/thread-blocking.oak" .

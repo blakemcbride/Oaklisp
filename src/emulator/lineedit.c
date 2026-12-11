@@ -19,6 +19,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "config.h"
+#include "oak-atomic.h"
 #include "data.h"
 #include "xmalloc.h"
 #include "lineedit.h"
@@ -40,6 +41,16 @@ static size_t prompt_len = 0;
    has been handed out. */
 static char *line = NULL;
 static size_t line_pos = 0;
+
+/* Whether readline has the terminal, in raw mode. */
+static bool editing = false;
+
+void
+oak_line_editing_end(void)
+{
+  if (OAK_LOAD_RELAXED(&editing))
+    rl_deprep_terminal();
+}
 
 /* Which library answered to -lreadline: a Mac has libedit under that
    name, and the two differ over a prompt that is already on screen. */
@@ -94,7 +105,9 @@ oak_getc(FILE *f)
       if (readline_is_libedit())
 	putchar('\r');
       fflush(stdout);
+      OAK_STORE_RELAXED(&editing, true);
       l = readline(prompt);
+      OAK_STORE_RELAXED(&editing, false);
       prompt_len = 0;
       if (l == NULL)
 	return EOF;
@@ -120,6 +133,11 @@ oak_getc(FILE *f)
 }
 
 #else
+
+void
+oak_line_editing_end(void)
+{
+}
 
 void
 oak_note_putc(int c, FILE *f)

@@ -30,6 +30,10 @@ extern int oak_getc(FILE *f);
    the current line (the prompt, usually) can be given to readline. */
 extern void oak_note_putc(int c, FILE *f);
 
+/* The process is about to end, perhaps with another thread inside
+   oak_getc: give the terminal back as it was. */
+extern void oak_line_editing_end(void);
+
 extern bool_int no_line_editing;
 
 #endif

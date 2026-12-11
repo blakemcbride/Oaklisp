@@ -30,6 +30,7 @@
 #include "loop.h"
 #include "gc.h"
 #include "gc-stats.h"
+#include "lineedit.h"
 #ifdef USE_MARK_SWEEP
 #include "gc-ms.h"
 #endif
@@ -245,10 +246,13 @@ oak_exit(int code)
 #ifndef _WIN32
   open_stream_t *s;
   bool busy = false;
+#endif
 
   /* Never unlocked: no stream is opened or closed from here on, and
      the first thread to leave is the one that does. */
   oak_mutex_lock(&streams_lock);
+  oak_line_editing_end();
+#ifndef _WIN32
   /* An input stream that nobody is reading is locked here, as exit
      will lock it, so nobody will be by then. */
   for (s = open_streams; s != NULL; s = s->next)
