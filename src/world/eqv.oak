@@ -17,10 +17,26 @@
 
 ;;; Copyright (C) 1988 Kevin J. Lang & Barak A. Pearlmutter
 
+;;; Is X something to force (promise.oak)?  The type predicates, which
+;;; say what it would be once forced, do not exist this early.
+
+(define-instance %forcible? operation)
+(add-method (%forcible? (object) x) #f)
+(add-method (%forcible? (forcible) x) #t)
+
+(define (%forced x)
+  (if (%forcible? x) (force x) x))
+
+;;; These dispatch on X alone, so a promise for Y is theirs to force
+;;; (LIB-15).  Of X's own type, which is none to force, it is none.
+
 (define-constant eqv?
 
   (add-method ((make (mix-types oc-mixer (list foldable-mixin operation)))
 	       (object) x y)
-    (eq? x y)))
+    (cond ((eq? x y) #t)
+	  ((eq? (get-type x) (get-type y)) #f)
+	  ((%forcible? y) (eqv? x (force y)))
+	  (else #f))))
 
 ;;; eof

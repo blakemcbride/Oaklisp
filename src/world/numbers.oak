@@ -707,11 +707,15 @@
 (dolist (op (list eqv? equal?))
 
   (add-method (op (number) x y)
-    (and (eq? (get-type x) (get-type y))
-	 (= x y)))
+    (cond ((eq? (get-type x) (get-type y)) (= x y))
+	  ((%forcible? y) (op x (force y)))	; LIB-15
+	  (else #f)))
 
   (add-method (op (fixnum) x y)
-    (eq? x y)))
+    (cond ((eq? x y) #t)
+	  ((eq? (get-type x) (get-type y)) #f)
+	  ((%forcible? y) (op x (force y)))
+	  (else #f))))
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

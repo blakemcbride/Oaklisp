@@ -107,10 +107,21 @@
 
 
 ;;; When multiple dispatch is up, this should dispatch on the second arg
-;;; symetrically.
+;;; symetrically.  Meanwhile the other methods of these force a promise
+;;; for the second themselves (eqv.oak).
 
 (add-method (eqv? (forcible) self other)
-  (eqv? (force self) other))
+  (or (eq? self other)
+      (eqv? (force self) other)))
+
+(add-method (equal? (forcible) self other)
+  (or (eq? self other)
+      (equal? (force self) other)))
+
+;;; EQUAL? of a list that is one's element or tail (mapping.oak).
+(add-method (%equal-bounded? (forcible) self other depth steps)
+  (or (eq? self other)
+      (%equal-bounded? (force self) other depth steps)))
 
 
 

@@ -41,18 +41,20 @@
 ;;; sequence type might work.
 
 (add-method (equal? (sequence) a b)
-  (or (eq? a b)
-      (and (eq? (get-type a) (get-type b))
-	   (let ((l (length a)))
-	     (and (= l (length b))
-		  (or (zero? l)
-		      (let ((lm1 (- l 1)))
-			(iterate aux ((i 0))
-			  (cond ((= i lm1)
-				 (equal? (nth a lm1) (nth b lm1)))
-				((equal? (nth a i) (nth b i))
-				 (aux (+ i 1)))
-				(else #f))))))))))
+  (cond ((eq? a b) #t)
+	((eq? (get-type a) (get-type b))
+	 (let ((l (length a)))
+	   (and (= l (length b))
+		(or (zero? l)
+		    (let ((lm1 (- l 1)))
+		      (iterate aux ((i 0))
+			(cond ((= i lm1)
+			       (equal? (nth a lm1) (nth b lm1)))
+			      ((equal? (nth a i) (nth b i))
+			       (aux (+ i 1)))
+			      (else #f))))))))
+	((%forcible? b) (equal? a (force b)))	; LIB-15
+	(else #f)))
 
 
 
@@ -233,31 +235,39 @@
 (add-method (general-sequence-map (operation) op s . args)
   (listify-args
    (lambda (seqs)
-     (let* ((n (%shortest-length seqs))
-	    (l (iterate step ((i (- n 1)) (acc '()))
-		 (if (negative? i)
-		     acc
-		     (step (- i 1) (cons (apply op (%nths seqs i)) acc))))))
-       ;; The result is of the first argument's kind: a list when that
-       ;; is one (MAP sends a list here when a later argument is not).
-       (if (%list-arg? (car seqs))
-	   l
-	   ((coercer (get-type (car seqs))) l))))
+     (if (any? %forcible? seqs)
+	 (apply map op (map %forced seqs))
+	 (let* ((n (%shortest-length seqs))
+		(l (iterate step ((i (- n 1)) (acc '()))
+		     (if (negative? i)
+			 acc
+			 (step (- i 1)
+			       (cons (apply op (%nths seqs i)) acc))))))
+	   ;; The result is of the first argument's kind: a list when
+	   ;; that is one (MAP sends a list here when a later argument
+	   ;; is not).
+	   (if (%list-arg? (car seqs))
+	       l
+	       ((coercer (get-type (car seqs))) l)))))
    s . args))
 
 (add-method (general-sequence-for-each (operation) op s . args)
   (listify-args
    (lambda (seqs)
-     (dotimes (i (%shortest-length seqs))
-       (apply op (%nths seqs i))))
+     (if (any? %forcible? seqs)
+	 (apply for-each op (map %forced seqs))
+	 (dotimes (i (%shortest-length seqs))
+	   (apply op (%nths seqs i)))))
    s . args))
 
 (add-method (general-sequence-map! (operation) op s . args)
   (listify-args
    (lambda (seqs)
-     (let ((target (car seqs)))
-       (dotimes (i (%shortest-length seqs) target)
-	 (set! (nth target i) (apply op (%nths seqs i))))))
+     (if (any? %forcible? seqs)
+	 (apply map! op (map %forced seqs))
+	 (let ((target (car seqs)))
+	   (dotimes (i (%shortest-length seqs) target)
+	     (set! (nth target i) (apply op (%nths seqs i)))))))
    s . args))
 
 

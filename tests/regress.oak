@@ -349,6 +349,34 @@
 	     (list v (rg-caught (lambda () (later 4))))))
        '((catch 3) caught))
 
+;;; LIB-15: the mapping functions force a promise for a list, and EQUAL?
+;;; and EQV? one for either argument.  (EQUAL? (DELAY '(1)) '(1)) was #f,
+;;; and MAP of a promise an error.
+(check "LIB-15: mapping over promises"
+       (let ((l (lambda () (delay (list 1 2)))) (n 0))
+	 (for-each (lambda (x y) (set! n (+ n (* x y)))) (l) (l))
+	 (list (map 1+ (l)) (map 1+ (delay '())) (map + (l) (list 1 2))
+	       (map + (list 1 2) (l)) (map 1+ (delay (vector 1 2)))
+	       (map! 1+ (l)) (mapcdr length (l)) (mapcdr length (delay '()))
+	       n))
+       '((2 3) () (2 4) (2 4) #(2 3) (2 3) (2 1) () 5))
+(check "LIB-15: equality of promises"
+       (map (lambda (x)
+	      (let ((y (copy x)))
+		(list (equal? (delay x) y) (equal? y (delay x))
+		      (equal? (delay x) (delay y))
+		      (equal? (list 1 (delay x)) (list 1 y))
+		      (equal? (list 1 y) (list 1 (delay x)))
+		      (equal? y (delay (list x))))))
+	    (list '(1) '() "ab" 'a 1 1/2 #\a (vector 1 "a") (expt 2 100)))
+       (map (lambda (x) '(#t #t #t #t #t #f)) (iota 9)))
+(check "LIB-15: eqv? and the tails of lists"
+       (list (eqv? 1 (delay 1)) (eqv? (delay 1) 1) (eqv? 'a (delay 'b))
+	     (eqv? (expt 2 100) (delay (expt 2 100)))
+	     (equal? (list 1) (cons 1 (delay '())))
+	     (equal? (cons 1 (delay '())) (list 1)))
+       '(#t #t #f #t #t #t))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

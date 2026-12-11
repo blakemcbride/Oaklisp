@@ -388,12 +388,14 @@
 
 
   (add-method (equal? (string) a b)
-    (or (eq? a b)
-	(and (eq? (get-type a) (get-type b))
-	     (let ((l (length a)))
-	       (and (= l (length b))
-		    (or (zero? l)
-			(string-guts-equal? a b l))))))))
+    (cond ((eq? a b) #t)
+	  ((eq? (get-type a) (get-type b))
+	   (let ((l (length a)))
+	     (and (= l (length b))
+		  (or (zero? l)
+		      (string-guts-equal? a b l)))))
+	  ((%forcible? b) (equal? a (force b)))	; LIB-15
+	  (else #f))))
 
 
 

@@ -171,7 +171,10 @@
   (%equal-bounded? x y *equal-depth-limit* *circular-list-limit*))
 
 (add-method (equal? (object) x y)
-  (eq? x y))
+  (cond ((eq? x y) #t)
+	((eq? (get-type x) (get-type y)) #f)
+	((%forcible? y) (equal? x (force y)))	; LIB-15
+	(else #f)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -198,7 +201,8 @@
 ;;; The manual documents MAP, FOR-EACH and MAP! over sequences, not
 ;;; just lists (doc/lang/control.tex), so the dispatchers below send
 ;;; anything that is not a list to the by-index methods in
-;;; sequences.oak.  The test is an operation rather than (list? l)
+;;; sequences.oak, which force a promise for one and start again
+;;; (LIB-15).  The test is an operation rather than (list? l)
 ;;; because the cold world loads this file long before predicates.oak.
 
 (define-instance %list-arg? operation)
@@ -213,14 +217,16 @@
   (cond ((not (zero? (rest-length lists)))
 	 (listify-args (lambda (ls) (%mapcdr-lists op ls)) l . lists))
 	((null? l) '())
+	((%forcible? l) (mapcdr op (force l)))
 	(else (cons (op l) (mapcdr op (cdr l))))))
 
 ;;; MAPCDR and FOR-EACH-CDR of several lists stop at the shortest.
 (define (%mapcdr-lists op ls)
-  (if (any? null? ls)
-      '()
-      (let ((x (apply op ls)))
-	(cons x (%mapcdr-lists op (map cdr ls))))))
+  (let ((ls (map %forced ls)))
+    (if (any? null? ls)
+	'()
+	(let ((x (apply op ls)))
+	  (cons x (%mapcdr-lists op (map cdr ls)))))))
 
 (add-method (map (operation) op l . args)
   ((cond ((not (%list-arg? l)) general-sequence-map)
@@ -446,11 +452,12 @@
   (cond ((not (zero? (rest-length lists)))
 	 (listify-args
 	  (lambda (ls)
-	    (iterate next ((ls ls))
+	    (iterate next ((ls (map %forced ls)))
 	      (unless (any? null? ls)
 		(apply op ls)
-		(next (map cdr ls)))))
+		(next (map (lambda (l) (%forced (cdr l))) ls)))))
 	  l . lists))
+	((%forcible? l) (for-each-cdr op (force l)))
 	(l (op l)
 	   (for-each-cdr op (cdr l)))))
 
