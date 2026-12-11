@@ -52,10 +52,14 @@
       (cond ((null? check-ivar-map) nil)
 	    (else
 	     (let ((x (car check-ivar-map)))
-	       (cond ((or (null? x) (eq? x (car real-ivar-map)))
+	       (cond ((null? x)
+		      (aux (if (null? real-ivar-map) '() (cdr real-ivar-map))
+			   (cdr check-ivar-map)))
+		     ((and (not (null? real-ivar-map))
+			   (eq? x (car real-ivar-map)))
 		      (aux (cdr real-ivar-map) (cdr check-ivar-map)))
 		     (else (error "Too early to remap ivars in code"
-				  x (car real-ivar-map)))))))))
+				  x real-ivar-map))))))))
   ;; flush the method cache
   (set! ((%slot 2) op) 0)
   ;; Create the method, then install it.  The installation is the

@@ -422,6 +422,19 @@
 			    (with-open-file (d "." in) (read-char d))))))
        '(caught caught caught #\b 2 caught))
 
+;;; BC-14: a method naming an instance variable its type doesn't have,
+;;; after the ones it does, took the CAR of () instead of saying so.
+(define-instance rg-bc14-t1 type '(a) (list object))
+(define-instance rg-bc14-t2 type '(b) (list rg-bc14-t1))
+(define-instance rg-bc14-op operation)
+(check "BC-14: an instance variable the type lacks"
+       (number? (subsequence? "Variable A declared in ADD-METHOD isn't in (B)"
+			      (rg-report
+			       (lambda ()
+				 (add-method (rg-bc14-op (rg-bc14-t2 b a) self)
+				   (list a b))))))
+       #t)
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"

@@ -133,17 +133,22 @@
 		  (check-ivar-map code-ivar-map)
 		  (i 0)
 		  (remap-alist '()))
+      ;; The method may name more variables than the type has, the
+      ;; extra ones after REAL-IVAR-MAP has run out (BC-14).
       (cond ((not (null? check-ivar-map))
-	     (let ((x (car check-ivar-map)))
-	       (cond ((or (null? x) (eq? x (car real-ivar-map)))
-		      (aux (cdr real-ivar-map) (cdr check-ivar-map)
+	     (let ((x (car check-ivar-map))
+		   (real-rest (if (null? real-ivar-map) '() (cdr real-ivar-map))))
+	       (cond ((or (null? x)
+			  (and (not (null? real-ivar-map))
+			       (eq? x (car real-ivar-map))))
+		      (aux real-rest (cdr check-ivar-map)
 			   (+ 1 i) remap-alist))
 		     (else (let ((p (position-in-list x ivar-list)))
 			  (cond ((null? p)
 				 (error "Variable ~A declared in ADD-METHOD isn't in ~A, the ivars of ~A."
 					x ivar-list self))
 				(else
-				 (aux (cdr real-ivar-map)
+				 (aux real-rest
 				      (cdr check-ivar-map)
 				      (+ i 1)
 				      (cons (cons i p) remap-alist)))))))))
