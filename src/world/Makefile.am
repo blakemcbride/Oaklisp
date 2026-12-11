@@ -621,12 +621,16 @@ check-executable-fixpoint: $(ALLOAFILES)
 
 # The Guile-hosted compiler must produce the same objects as the
 # native one.  Needs Guile.
+# Without Guile it is skipped: one shell command, since an exit ends
+# only the line it is on (BD-3).
 check-guile-compile: oakworld.bin $(ALLOAFILES)
-	@test x$(GUILE) != xno || { echo "check-guile-compile: no Guile; skipped"; exit 0; }
-	@rm -rf guile-check && $(MKDIR_P) guile-check
-	@$(OAKGUILE) --outdir guile-check $(GUILESRCS) > guile-check/log 2>&1 \
-	  || { echo "Guile-hosted compile failed; see guile-check/log"; exit 1; }
-	@rc=0; cd guile-check && for f in $(ALLOAFILES); do \
+	@if test x$(GUILE) = xno; then \
+	  echo "check-guile-compile: no Guile; skipped"; exit 0; \
+	fi; \
+	rm -rf guile-check && $(MKDIR_P) guile-check; \
+	$(OAKGUILE) --outdir guile-check $(GUILESRCS) > guile-check/log 2>&1 \
+	  || { echo "Guile-hosted compile failed; see guile-check/log"; exit 1; }; \
+	rc=0; cd guile-check && for f in $(ALLOAFILES); do \
 	  cmpbody() { tail -n +2 "$$1" > cmp1.tmp; tail -n +2 "$$2" > cmp2.tmp; cmp -s cmp1.tmp cmp2.tmp; }; \
 	  cmpbody $$f ../$$f \
 	    || { echo "$$f: Guile-hosted compiler's object differs"; rc=1; }; \
