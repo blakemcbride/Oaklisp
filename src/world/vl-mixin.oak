@@ -144,9 +144,14 @@
 
   (add-method (filler (variable-length-mixin) v l)
     (iterate next ((i 0)(l l))
-      (when (not (null? l))
-	(set! (%load-bp-i i) (car l))
-	(next (1+ i)(cdr l)))))
+      (cond ((null? l))
+	    ;; A promise in the tail is forced (LIB-20; fastmap.oak).
+	    ((and (not (eq? (get-type l) cons-pair))
+		  (%forcible? l))
+	     (next i (force l)))
+	    (else
+	     (set! (%load-bp-i i) (car l))
+	     (next (1+ i)(cdr l))))))
 
   (add-method (#^simple-vector (list-type) x)
     (let* ((len (length x))

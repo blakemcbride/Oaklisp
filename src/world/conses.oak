@@ -194,13 +194,32 @@
 ;;; The length of L, known not to be circular, plus N.
 
 (define (%acyclic-length l n)
-  (if (null? l) n (%acyclic-length (cdr l) (+ n 1))))
+  (cond ((null? l) n)
+	((and (not (eq? (get-type l) cons-pair)) (%forcible? l))
+	 (%acyclic-length (force l) n))
+	(else (%acyclic-length (cdr l) (+ n 1)))))
+
+;;; A promise in the list's tail is forced, and a promise of () ends it
+;;; (LIB-20; fastmap.oak says how): the tail that is no cons pair goes
+;;; to LOOP-FORCE with the count so far, which starts again with what
+;;; it forces to, or takes the CDR as before -- a LAZY-CONS-PAIR's
+;;; every cell goes this way, so it looks at the budget too.
 
 (add-method (length (list-type) inlist)
 
   (labels (
+	   ((loop-force remaining count)
+	    (cond ((%forcible? remaining)
+		   (loop0 (force remaining) count))
+		  ((> count *circular-list-limit*)
+		   (if (%cdr-circular? remaining)
+		       (error "LENGTH of a circular list.")
+		       (%acyclic-length remaining count)))
+		  (else (loop0 (cdr remaining) (+ count 1)))))
 	   ((loop7 remaining count)
 	    (cond ((null? remaining) (+ 7 count))
+		  ((not (eq? (get-type remaining) cons-pair))
+		   (loop-force remaining (+ 7 count)))
 		  ;; COUNT only advances here, so this is the one place
 		  ;; the budget has to be looked at.
 		  ((> count *circular-list-limit*)
@@ -209,19 +228,40 @@
 		       (%acyclic-length remaining (+ 7 count))))
 		  (else (loop0 (cdr remaining) (+ 8 count)))))
 	   ((loop6 remaining count)
-	    (if (null? remaining) (+ 6 count) (loop7 (cdr remaining) count)))
+	    (cond ((null? remaining) (+ 6 count))
+		  ((not (eq? (get-type remaining) cons-pair))
+		   (loop-force remaining (+ 6 count)))
+		  (else (loop7 (cdr remaining) count))))
 	   ((loop5 remaining count)
-	    (if (null? remaining) (+ 5 count) (loop6 (cdr remaining) count)))
+	    (cond ((null? remaining) (+ 5 count))
+		  ((not (eq? (get-type remaining) cons-pair))
+		   (loop-force remaining (+ 5 count)))
+		  (else (loop6 (cdr remaining) count))))
 	   ((loop4 remaining count)
-	    (if (null? remaining) (+ 4 count) (loop5 (cdr remaining) count)))
+	    (cond ((null? remaining) (+ 4 count))
+		  ((not (eq? (get-type remaining) cons-pair))
+		   (loop-force remaining (+ 4 count)))
+		  (else (loop5 (cdr remaining) count))))
 	   ((loop3 remaining count)
-	    (if (null? remaining) (+ 3 count) (loop4 (cdr remaining) count)))
+	    (cond ((null? remaining) (+ 3 count))
+		  ((not (eq? (get-type remaining) cons-pair))
+		   (loop-force remaining (+ 3 count)))
+		  (else (loop4 (cdr remaining) count))))
 	   ((loop2 remaining count)
-	    (if (null? remaining) (+ 2 count) (loop3 (cdr remaining) count)))
+	    (cond ((null? remaining) (+ 2 count))
+		  ((not (eq? (get-type remaining) cons-pair))
+		   (loop-force remaining (+ 2 count)))
+		  (else (loop3 (cdr remaining) count))))
 	   ((loop1 remaining count)
-	    (if (null? remaining) (+ 1 count) (loop2 (cdr remaining) count)))
+	    (cond ((null? remaining) (+ 1 count))
+		  ((not (eq? (get-type remaining) cons-pair))
+		   (loop-force remaining (+ 1 count)))
+		  (else (loop2 (cdr remaining) count))))
 	   ((loop0 remaining count)
-	    (if (null? remaining) count (loop1 (cdr remaining) count)))
+	    (cond ((null? remaining) count)
+		  ((not (eq? (get-type remaining) cons-pair))
+		   (loop-force remaining count))
+		  (else (loop1 (cdr remaining) count))))
 	   )
 
     (loop0 inlist 0)))

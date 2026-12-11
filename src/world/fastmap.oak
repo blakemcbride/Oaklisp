@@ -19,31 +19,57 @@
 
 
 
+;;; A promise in a list's tail is forced, so a list that a promise of ()
+;;; ends, ends there (LIB-20).  Each loop tests a tail that is neither
+;;; () nor a cons pair with %FORCIBLE? (eqv.oak), and forces it: the
+;;; cons pair test is inline, so an ordinary list pays one compare a
+;;; step, and anything else -- a LAZY-CONS-PAIR, the end of an improper
+;;; list -- goes on as before.  mapping.oak and the other list files do
+;;; the same.
+
 (add-method (map1 (operation) op oldcopy)
-  (and oldcopy
-    (let ((newcopy (cons (op (car oldcopy)) nil)))
-      (iterate next ((oldpair (cdr oldcopy))(last-newpair newcopy))
-	(if oldpair
-	    (next (cdr oldpair)
-		  (set! (cdr last-newpair) (cons (op (car oldpair)) nil)))
-	    newcopy)))))
+  (cond ((null? oldcopy) '())
+	((and (not (eq? (get-type oldcopy) cons-pair)) (%forcible? oldcopy))
+	 (map1 op (force oldcopy)))
+	(else
+	 (let ((newcopy (cons (op (car oldcopy)) nil)))
+	   (iterate next ((oldpair (cdr oldcopy)) (last-newpair newcopy))
+	     (cond ((null? oldpair) newcopy)
+		   ((and (not (eq? (get-type oldpair) cons-pair))
+			 (%forcible? oldpair))
+		    (next (force oldpair) last-newpair))
+		   (else
+		    (next (cdr oldpair)
+			  (set! (cdr last-newpair)
+				(cons (op (car oldpair)) nil))))))))))
 
 
 
 (add-method (map2 (operation) op l1 l2)
-  (and (not (null? l1))
-       (not (null? l2))
-    (let ((newcopy (cons (op (car l1)(car l2)) '())))
-      (iterate next ((oldpair1 (cdr l1))
-		     (oldpair2 (cdr l2))
-		     (last-newpair newcopy))
-	(if (and (not (null? oldpair1))
-		 (not (null? oldpair2)))
-	    (next (cdr oldpair1)
-		  (cdr oldpair2)
-		  (set! (cdr last-newpair)
-			(cons (op (car oldpair1)(car oldpair2)) '())))
-	    newcopy)))))
+  (cond ((or (null? l1) (null? l2)) '())
+	((and (not (eq? (get-type l1) cons-pair))
+	      (%forcible? l1))
+	 (map2 op (force l1) l2))
+	((and (not (eq? (get-type l2) cons-pair))
+	      (%forcible? l2))
+	 (map2 op l1 (force l2)))
+	(else
+	 (let ((newcopy (cons (op (car l1)(car l2)) '())))
+	   (iterate next ((oldpair1 (cdr l1))
+			  (oldpair2 (cdr l2))
+			  (last-newpair newcopy))
+	     (cond ((or (null? oldpair1) (null? oldpair2)) newcopy)
+		   ((and (not (eq? (get-type oldpair1) cons-pair))
+			 (%forcible? oldpair1))
+		    (next (force oldpair1) oldpair2 last-newpair))
+		   ((and (not (eq? (get-type oldpair2) cons-pair))
+			 (%forcible? oldpair2))
+		    (next oldpair1 (force oldpair2) last-newpair))
+		   (else
+		    (next (cdr oldpair1)
+			  (cdr oldpair2)
+			  (set! (cdr last-newpair)
+				(cons (op (car oldpair1)(car oldpair2)) '()))))))))))
 
 
 
@@ -54,11 +80,13 @@
 ;;; sequence case out again.
 (add-method (map!1 (operation) op lis)
   (iterate next ((l lis))
-    (cond (l
-	   (set! (car l) (op (car l)))
-	   (next (cdr l)))
+    (cond ((null? l) lis)
+	  ((and (not (eq? (get-type l) cons-pair))
+		(%forcible? l))
+	   (next (force l)))
 	  (else
-	   lis))))
+	   (set! (car l) (op (car l)))
+	   (next (cdr l))))))
 
 
 
@@ -66,8 +94,11 @@
 (add-method (for-each1 (operation) op l)
   (iterate next ((l l))
     (when l
-      (op (car l))
-      (next (cdr l)))))
+      (cond ((and (not (eq? (get-type l) cons-pair)) (%forcible? l))
+	     (next (force l)))
+	    (else
+	     (op (car l))
+	     (next (cdr l)))))))
 
 
 
@@ -76,6 +107,8 @@
   (iterate next ((l l))
     (cond ((null? l)
 	   '())
+	  ((and (not (eq? (get-type l) cons-pair)) (%forcible? l))
+	   (next (force l)))
 	  ((pred ob (car l))
 	   l)
 	  (else
@@ -86,6 +119,8 @@
   (iterate next ((l l))
     (cond ((null? l)
 	   '())
+	  ((and (not (eq? (get-type l) cons-pair)) (%forcible? l))
+	   (next (force l)))
 	  ((eq? ob (car l))
 	   l)
 	  (else
@@ -96,6 +131,8 @@
   (iterate next ((l l))
     (cond ((null? l)
 	   '())
+	  ((and (not (eq? (get-type l) cons-pair)) (%forcible? l))
+	   (next (force l)))
 	  ((pred ob (caar l))
 	   (car l))
 	  (else
@@ -107,6 +144,8 @@
   (iterate next ((l l))
     (cond ((null? l)
 	   '())
+	  ((and (not (eq? (get-type l) cons-pair)) (%forcible? l))
+	   (next (force l)))
 	  ((eq? ob (caar l))
 	   (car l))
 	  (else

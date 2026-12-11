@@ -528,18 +528,32 @@
        (rg-caught (lambda () (read (make string-input-stream '(#\( 1 #\))))))
        'caught)
 
-;;; LIB-20: a promise of () ends no list (doc/lang/misc.tex), and going
-;;; past it reported that () has no CAR; the error names the promise.
-(check "LIB-20: a promise of () at a list's end"
-       (map (lambda (thunk)
-	      (number? (subsequence? "of a promise of ()" (rg-report thunk))))
-	    (list (lambda () (length (cons 1 (delay '()))))
-		  (lambda () (memq 3 (cons 1 (delay '()))))
-		  (lambda () (map 1+ (cons 1 (delay '()))))))
-       '(#t #t #t))
-(check "LIB-20: a lazy list of pairs"
-       (list (length (cons 1 (delay (list 2 3)))) (map 1+ (cons 1 (delay (list 2)))))
-       '(3 (2 3)))
+;;; LIB-20: a promise of () in a list's tail did not end the list for
+;;; the list operations, which tested the end with NULL? and took the CAR
+;;; of () instead.
+(define (rg-lib20-p) (cons 1 (cons 2 (delay '()))))
+(define (rg-lib20-q) (cons 1 (delay (cons 2 (delay (cons 3 (delay '())))))))
+(check "LIB-20: list operations end at a promise of ()"
+       (list (length (rg-lib20-p)) (length (rg-lib20-q))
+	     (map 1+ (rg-lib20-q)) (map + (rg-lib20-p) (rg-lib20-q))
+	     (memq 4 (rg-lib20-q)) (member 2 (rg-lib20-p))
+	     (assq 3 (cons (cons 1 2) (delay '())))
+	     (any? (lambda (x) (eq? x 4)) (rg-lib20-q))
+	     (every? number? (rg-lib20-q))
+	     (del eq? 1 (rg-lib20-q)) (reverse (rg-lib20-q))
+	     (append (rg-lib20-q) '(9)) (nth (rg-lib20-q) 2)
+	     (apply + (rg-lib20-q)) (apply + (delay '()))
+	     (let ((n 0)) (dolist (x (rg-lib20-q) n) (set! n (+ n x))))
+	     (#^simple-vector (rg-lib20-q)) (sort (rg-lib20-q) >))
+       (list 2 3 '(2 3 4) '(2 4) '() '(2) '() '() #t '(2 3) '(3 2 1)
+	     '(1 2 3 9) 3 6 0 6 (vector 1 2 3) '(3 2 1)))
+(check "LIB-20: a loop's own NULL? does not force, and says so"
+       (number? (subsequence? "NULL? does not force a promise"
+			      (rg-report
+			       (lambda ()
+				 (iterate aux ((l (rg-lib20-p)) (n 0))
+				   (if (null? l) n (aux (cdr l) (+ n 1))))))))
+       #t)
 
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.

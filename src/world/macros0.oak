@@ -295,25 +295,36 @@
 ;;; DOLIST, again just like in Common Lisp, except that the variable isn't
 ;;; bound when the (optional) result form is evaluated.
 
+;;; A promise in the list's tail is forced, and a promise of () ends it
+;;; (LIB-20; fastmap.oak): a tail that is no cons pair is forced if it
+;;; can be.  %FORCIBLE? and %FORCED are exported for these expansions.
+
 (define-syntax (dolist (var l . exit-body) . body)
   (let ((itt-var (genvar))
 	(v-label (genvar)))
     `(labels (( (,v-label ,itt-var)
-		(if (null? ,itt-var) (block ,@exit-body)
-		    (let ((,var (car ,itt-var)))
-		      ,@body
-		      (,v-label (cdr ,itt-var)))) ))
+		(cond ((null? ,itt-var) (block ,@exit-body))
+		      ((and (not (eq? (get-type ,itt-var) cons-pair))
+			    (%forcible? ,itt-var))
+		       (,v-label (%forced ,itt-var)))
+		      (else
+		       (let ((,var (car ,itt-var)))
+			 ,@body
+			 (,v-label (cdr ,itt-var))))) ))
        (,v-label ,l))))
 
 (define-syntax (dolist-count (var l vari . exit-body) . body)
   (let ((itt-var (genvar))
 	(v-label (genvar)))
     `(labels (( (,v-label ,itt-var ,vari)
-		(if (not (null? ,itt-var))
-		    (let ((,var (car ,itt-var)))
-		      ,@body
-		      (,v-label (cdr ,itt-var) (+ 1 ,vari)))
-		    (block ,@exit-body)) ))
+		(cond ((null? ,itt-var) (block ,@exit-body))
+		      ((and (not (eq? (get-type ,itt-var) cons-pair))
+			    (%forcible? ,itt-var))
+		       (,v-label (%forced ,itt-var) ,vari))
+		      (else
+		       (let ((,var (car ,itt-var)))
+			 ,@body
+			 (,v-label (cdr ,itt-var) (+ 1 ,vari))))) ))
        (,v-label ,l 0))))
 
 ;;; eof

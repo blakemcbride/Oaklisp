@@ -193,6 +193,10 @@
 	    (cond ((zero? i) '())
 		  ((null? l)
 		   (error "Index ~D into ~S out of bounds." end whole))
+		  ;; A promise in the tail is forced (LIB-20; fastmap.oak).
+		  ((and (not (eq? (get-type l) cons-pair))
+			(%forcible? l))
+		   (copy-first-chunk (force l) i whole end))
 		  (else
 		   (cons (car l)
 			 (copy-first-chunk (cdr l) (- i 1) whole end)))))))

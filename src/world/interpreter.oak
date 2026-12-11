@@ -47,23 +47,50 @@
 
 
 
+;;; A promise in the list's tail is forced, and a promise of () ends it
+;;; (LIB-20; fastmap.oak): PARTIALLY-REVERSE-4 answers LAZY-TAIL on
+;;; meeting one, and APPLY starts again with a copy of the list with
+;;; its promises forced, %FORCE-LIST-TAILS.
+
+(define (%force-list-tails l)
+  (let ((head (cons '() '())))
+    (iterate next ((l l) (last head))
+      (cond ((null? l) (cdr head))
+	    ((and (not (eq? (get-type l) cons-pair))
+		  (%forcible? l))
+	     (next (force l) last))
+	    ((pair? l)
+	     (let ((c (cons (car l) '())))
+	       (set! (cdr last) c)
+	       (next (cdr l) c)))
+	    (else (set! (cdr last) l)
+		  (cdr head))))))
+
 (labels (((partially-reverse-4 inlist)
 	  (labels (((loop3 old new)
-		    (if (null? old)
-			new
-			(loop0 (cdr old) new)))
+		    (cond ((null? old) new)
+			  ((and (not (eq? (get-type old) cons-pair))
+				(%forcible? old))
+			   'lazy-tail)
+			  (else (loop0 (cdr old) new))))
 		   ((loop2 old new)
-		    (if (null? old)
-			new
-			(loop3 (cdr old) new)))
+		    (cond ((null? old) new)
+			  ((and (not (eq? (get-type old) cons-pair))
+				(%forcible? old))
+			   'lazy-tail)
+			  (else (loop3 (cdr old) new))))
 		   ((loop1 old new)
-		    (if (null? old)
-			new
-			(loop2 (cdr old) new)))
+		    (cond ((null? old) new)
+			  ((and (not (eq? (get-type old) cons-pair))
+				(%forcible? old))
+			   'lazy-tail)
+			  (else (loop2 (cdr old) new))))
 		   ((loop0 old new)
-		    (if (null? old)
-			new
-			(loop1 (cdr old) (cons old new)))))
+		    (cond ((null? old) new)
+			  ((and (not (eq? (get-type old) cons-pair))
+				(%forcible? old))
+			   'lazy-tail)
+			  (else (loop1 (cdr old) (cons old new))))))
 	    (loop0 inlist '())))
 
 
@@ -95,8 +122,10 @@
 
 	(if (null? inlist)
 	    (op)
-	    (let* ((rev-chunk-list (partially-reverse-4 inlist))
-		   (chunk1 (car rev-chunk-list)))
+	    (let ((rev-chunk-list (partially-reverse-4 inlist)))
+	     (if (eq? rev-chunk-list 'lazy-tail)
+	      (apply op (%force-list-tails inlist))
+	      (let ((chunk1 (car rev-chunk-list)))
 
 	      (let ((a (car chunk1))
 		    (a-cdr (cdr chunk1)))
@@ -114,7 +143,7 @@
 				  (apply4-aux op (cdr rev-chunk-list) a b c d)
 
 				  )))))))
-	      )))))
+	      )))))))
 
 
 
@@ -255,6 +284,10 @@
 (define (proper-list? l)
   (iterate aux ((l l))
     (cond ((null? l) t)
+	  ;; A promise in the tail is forced (LIB-20; fastmap.oak).
+	  ((and (not (eq? (get-type l) cons-pair))
+		(%forcible? l))
+	   (aux (force l)))
 	  ((pair? l) (aux (cdr l)))
 	  (else nil))))
 

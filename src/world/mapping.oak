@@ -46,6 +46,10 @@
       (iterate aux ((l self) (i n))
 	(cond ((null? l)
 	       (error "Index ~D into ~S out of bounds." n self))
+	      ;; A promise in the tail is forced (LIB-20; fastmap.oak).
+	      ((and (not (eq? (get-type l) cons-pair))
+		    (%forcible? l))
+	       (aux (force l) i))
 	      ((zero? i) (make-locative (car l)))
 	      (else (aux (cdr l) (- i 1)))))))
 
@@ -58,6 +62,9 @@
       (iterate aux ((l self) (i n))
 	(cond ((null? l)
 	       (error "Index ~D into ~S out of bounds." n self))
+	      ((and (not (eq? (get-type l) cons-pair))
+		    (%forcible? l))
+	       (aux (force l) i))
 	      ((zero? i) (car l))
 	      (else (aux (cdr l) (- i 1)))))))
 
@@ -76,6 +83,9 @@
 	(cond ((zero? i) l)
 	      ((null? l)
 	       (error "Index ~D into ~S out of bounds." n self))
+	      ((and (not (eq? (get-type l) cons-pair))
+		    (%forcible? l))
+	       (aux (force l) i))
 	      (else (aux (cdr l) (- i 1)))))))
 
 (add-method ((locater last) (pair) self)
@@ -217,7 +227,9 @@
   (cond ((not (zero? (rest-length lists)))
 	 (listify-args (lambda (ls) (%mapcdr-lists op ls)) l . lists))
 	((null? l) '())
-	((%forcible? l) (mapcdr op (force l)))
+	((and (not (eq? (get-type l) cons-pair))
+	      (%forcible? l))
+	 (mapcdr op (force l)))
 	(else (cons (op l) (mapcdr op (cdr l))))))
 
 ;;; MAPCDR and FOR-EACH-CDR of several lists stop at the shortest.
@@ -283,16 +295,25 @@
 
 (add-method (map3 (operation) op l1 l2 l3)
   (cond ((null? l1) '())
+	((and (not (eq? (get-type l1) cons-pair))
+	      (%forcible? l1))
+	 (map3 op (force l1) l2 l3))
 	(else (let ((x (op (car l1) (car l2) (car l3))))
 		(cons x (map3 op (cdr l1) (cdr l2) (cdr l3)))))))
 
 (add-method (map4 (operation) op l1 l2 l3 l4)
   (cond ((null? l1) '())
+	((and (not (eq? (get-type l1) cons-pair))
+	      (%forcible? l1))
+	 (map4 op (force l1) l2 l3 l4))
 	(else (let ((x (op (car l1) (car l2) (car l3) (car l4))))
 		(cons x (map4 op (cdr l1) (cdr l2) (cdr l3) (cdr l4)))))))
 
 (add-method (map5 (operation) op l1 l2 l3 l4 l5)
   (cond ((null? l1) '())
+	((and (not (eq? (get-type l1) cons-pair))
+	      (%forcible? l1))
+	 (map5 op (force l1) l2 l3 l4 l5))
 	(else (let ((x (op (car l1) (car l2) (car l3) (car l4) (car l5))))
 		(cons x
 		      (map5 op
@@ -305,9 +326,13 @@
 		(apply general-sequence-map op args))))
 
 	 ((aux1 op list-of-lists)
-	  (cond ((null? (car list-of-lists)) '())
-		(else (cons (apply op (map car list-of-lists))
-			    (aux1 op (map cdr list-of-lists)))))))
+	  (let ((l (car list-of-lists)))
+	    (cond ((null? l) '())
+		  ((and (not (eq? (get-type l) cons-pair))
+			(%forcible? l))
+		   (aux1 op (cons (force l) (cdr list-of-lists))))
+		  (else (cons (apply op (map car list-of-lists))
+			      (aux1 op (map cdr list-of-lists))))))))
 
 	(add-method (general-map (operation) op . lists)
 	  (listify-args aux op . lists)))
@@ -334,26 +359,41 @@
 
 (add-method (map-and-reverse1 (operation) op a l)
   (cond ((null? l) a)
+	((and (not (eq? (get-type l) cons-pair))
+	      (%forcible? l))
+	 (map-and-reverse1 op a (force l)))
 	(else (map-and-reverse1 op (cons (op (car l)) a) (cdr l)))))
 
 (add-method (map-and-reverse2 (operation) op a l1 l2)
   (cond ((null? l1) a)
+	((and (not (eq? (get-type l1) cons-pair))
+	      (%forcible? l1))
+	 (map-and-reverse2 op a (force l1) l2))
 	(else (map-and-reverse2 op (cons (op (car l1) (car l2)) a)
 				(cdr l1) (cdr l2)))))
 
 (add-method (map-and-reverse3 (operation) op a l1 l2 l3)
   (cond ((null? l1) a)
+	((and (not (eq? (get-type l1) cons-pair))
+	      (%forcible? l1))
+	 (map-and-reverse3 op a (force l1) l2 l3))
 	(else (map-and-reverse3 op (cons (op (car l1) (car l2) (car l3)) a)
 				(cdr l1) (cdr l2) (cdr l3)))))
 
 (add-method (map-and-reverse4 (operation) op a l1 l2 l3 l4)
   (cond ((null? l1) a)
+	((and (not (eq? (get-type l1) cons-pair))
+	      (%forcible? l1))
+	 (map-and-reverse4 op a (force l1) l2 l3 l4))
 	(else (map-and-reverse4
 	       op (cons (op (car l1) (car l2) (car l3) (car l4)) a)
 	       (cdr l1) (cdr l2) (cdr l3) (cdr l4)))))
 
 (add-method (map-and-reverse5 (operation) op a l1 l2 l3 l4 l5)
   (cond ((null? l1) a)
+	((and (not (eq? (get-type l1) cons-pair))
+	      (%forcible? l1))
+	 (map-and-reverse5 op a (force l1) l2 l3 l4 l5))
 	(else (map-and-reverse5
 	       op (cons (op (car l1) (car l2) (car l3) (car l4) (car l5)) a)
 	       (cdr l1) (cdr l2) (cdr l3) (cdr l4) (cdr l5)))))
@@ -364,6 +404,10 @@
 
 	 ((aux1 op a list-of-lists)
 	  (cond ((null? (car list-of-lists)) a)
+		((let ((l (car list-of-lists)))
+		   (and (not (eq? (get-type l) cons-pair)) (%forcible? l)))
+		 (aux1 op a (cons (force (car list-of-lists))
+				  (cdr list-of-lists))))
 		(else
 		 (aux1 op
 		       (cons (apply op (map-and-reverse car list-of-lists))
@@ -421,9 +465,12 @@
 		(apply general-sequence-for-each op args))))
 
 	 ((aux1 op list-of-lists)
-	  (unless (null? (car list-of-lists))
-	    (apply op (map car list-of-lists))
-	    (aux1 op (map cdr list-of-lists)))))
+	  (let ((l (car list-of-lists)))
+	    (unless (null? l)
+	      (if (and (not (eq? (get-type l) cons-pair)) (%forcible? l))
+		  (aux1 op (cons (force l) (cdr list-of-lists)))
+		  (block (apply op (map car list-of-lists))
+			 (aux1 op (map cdr list-of-lists))))))))
 
 	(add-method (general-for-each (operation) op . lists)
 	  (listify-args aux op . lists)))
@@ -433,20 +480,28 @@
 	       (for-each1 op (cdr l)))))
 
 (add-method (for-each2 (operation) op l1 l2)
-  (if l1 (block (op (car l1) (car l2))
-		(for-each2 op (cdr l1) (cdr l2)))))
+  (if l1 (if (and (not (eq? (get-type l1) cons-pair)) (%forcible? l1))
+	     (for-each2 op (force l1) l2)
+	     (block (op (car l1) (car l2))
+		    (for-each2 op (cdr l1) (cdr l2))))))
 
 (add-method (for-each3 (operation) op l1 l2 l3)
-  (if l1 (block (op (car l1) (car l2) (car l3))
-		(for-each3 op (cdr l1) (cdr l2) (cdr l3)))))
+  (if l1 (if (and (not (eq? (get-type l1) cons-pair)) (%forcible? l1))
+	     (for-each3 op (force l1) l2 l3)
+	     (block (op (car l1) (car l2) (car l3))
+		    (for-each3 op (cdr l1) (cdr l2) (cdr l3))))))
 
 (add-method (for-each4 (operation) op l1 l2 l3 l4)
-  (if l1 (block (op (car l1) (car l2) (car l3) (car l4))
-		(for-each4 op (cdr l1) (cdr l2) (cdr l3) (cdr l4)))))
+  (if l1 (if (and (not (eq? (get-type l1) cons-pair)) (%forcible? l1))
+	     (for-each4 op (force l1) l2 l3 l4)
+	     (block (op (car l1) (car l2) (car l3) (car l4))
+		    (for-each4 op (cdr l1) (cdr l2) (cdr l3) (cdr l4))))))
 
 (add-method (for-each5 (operation) op l1 l2 l3 l4 l5)
-  (if l1 (block (op (car l1) (car l2) (car l3) (car l4) (car l5))
-		(for-each5 op (cdr l1) (cdr l2) (cdr l3) (cdr l4) (cdr l5)))))
+  (if l1 (if (and (not (eq? (get-type l1) cons-pair)) (%forcible? l1))
+	     (for-each5 op (force l1) l2 l3 l4 l5)
+	     (block (op (car l1) (car l2) (car l3) (car l4) (car l5))
+		    (for-each5 op (cdr l1) (cdr l2) (cdr l3) (cdr l4) (cdr l5))))))
 
 (add-method (for-each-cdr (operation) op l . lists)
   (cond ((not (zero? (rest-length lists)))
@@ -457,7 +512,9 @@
 		(apply op ls)
 		(next (map (lambda (l) (%forced (cdr l))) ls)))))
 	  l . lists))
-	((%forcible? l) (for-each-cdr op (force l)))
+	((and (not (eq? (get-type l) cons-pair))
+	      (%forcible? l))
+	 (for-each-cdr op (force l)))
 	(l (op l)
 	   (for-each-cdr op (cdr l)))))
 
@@ -477,13 +534,20 @@
 
 (add-method (every? (operation) pred? l)
   (iterate aux ((l l))
-    (if (null? l) #t
-	(let ((cdrl (cdr l)))
-	  (if (null? cdrl)
-	      ;; Carefully tail recurse:
-	      (pred? (car l))
-	      (and (pred? (car l))
-		   (aux cdrl)))))))
+    (cond ((null? l) #t)
+	  ((and (not (eq? (get-type l) cons-pair))
+		(%forcible? l))
+	   (aux (force l)))
+	  (else
+	   (let ((cdrl (cdr l)))
+	     (if (or (null? cdrl)
+		     (and (not (eq? (get-type cdrl) cons-pair))
+			  (%forcible? cdrl)
+			  (null? (force cdrl))))
+		 ;; Carefully tail recurse:
+		 (pred? (car l))
+		 (and (pred? (car l))
+		      (aux cdrl))))))))
 
 ;;; True if any element of l passes pred?:
 
@@ -491,8 +555,16 @@
 
 (add-method (any? (operation) pred? l)
   (cond ((null? l) nil)
+	((and (not (eq? (get-type l) cons-pair))
+	      (%forcible? l))
+	 (any? pred? (force l)))
 	;; Carefully tail recurse
-	((null? (cdr l)) (pred? (car l)))
+	((let ((cdrl (cdr l)))
+	   (or (null? cdrl)
+	       (and (not (eq? (get-type cdrl) cons-pair))
+		    (%forcible? cdrl)
+		    (null? (force cdrl)))))
+	 (pred? (car l)))
 	(else (or (pred? (car l))
 		  (any? pred? (cdr l))))))
 
@@ -547,13 +619,16 @@
 (add-method (del (operation) pred ob inlist)
   (let ((list-head (cons '() '())))
     (iterate next ((inlist inlist)(last-newpair list-head))
-      (if (null? inlist)
-	  (cdr list-head)
-	  (if (pred ob (car inlist))
-	      (next (cdr inlist) last-newpair)
-	      (let ((newpair (cons (car inlist) '())))
-		(set! (cdr last-newpair) newpair)
-		(next (cdr inlist) newpair)))))))
+      (cond ((null? inlist) (cdr list-head))
+	    ((and (not (eq? (get-type inlist) cons-pair))
+		  (%forcible? inlist))
+	     (next (force inlist) last-newpair))
+	    ((pred ob (car inlist))
+	     (next (cdr inlist) last-newpair))
+	    (else
+	     (let ((newpair (cons (car inlist) '())))
+	       (set! (cdr last-newpair) newpair)
+	       (next (cdr inlist) newpair)))))))
 
 
 (add-method (ass (operation) pred ob l)
@@ -563,6 +638,9 @@
 
 (add-method (rass (operation) pred ob l)
   (cond ((null? l) '())
+	((and (not (eq? (get-type l) cons-pair))
+	      (%forcible? l))
+	 (rass pred ob (force l)))
 	((pred ob (cdar l)) (car l))
 	(else (rass pred ob (cdr l)))))
 
@@ -610,6 +688,9 @@
   ;; Bounded like LENGTH and COPY; a circular list has no reverse.
   (iterate aux ((new '()) (old self) (n *circular-list-limit*))
     (cond ((null? old) new)
+	  ((and (not (eq? (get-type old) cons-pair))
+		(%forcible? old))
+	   (aux new (force old) n))
 	  ((and (zero? n) (%cdr-circular? old))
 	   (error "REVERSE of a circular list."))
 	  (else (aux (cons (car old) new) (cdr old) (- n 1))))))
@@ -617,10 +698,13 @@
 (add-method (reverse! (list-type) self)
   (iterate aux ((old self)
 		(new nil))
-    (cond (old (let ((o (cdr old)))
-		 (set! (cdr old) new)
-		 (aux o old)))
-	  (else new))))
+    (cond ((null? old) new)
+	  ((and (not (eq? (get-type old) cons-pair))
+		(%forcible? old))
+	   (aux (force old) new))
+	  (else (let ((o (cdr old)))
+		  (set! (cdr old) new)
+		  (aux o old))))))
 
 
 (define-instance append operation)
@@ -665,10 +749,13 @@
 		((pair? oldcopy)
 		 (let ((newcopy (cons (car oldcopy) b)))
 		   (iterate next ((oldpair (cdr oldcopy))(last-newpair newcopy))
-		     (if (not (null? oldpair))
-			 (next (cdr oldpair) (set! (cdr last-newpair)
-						   (cons (car oldpair) b)))
-			 newcopy))))
+		   (cond ((null? oldpair) newcopy)
+			 ((and (not (eq? (get-type oldpair) cons-pair))
+			       (%forcible? oldpair))
+			  (next (force oldpair) last-newpair))
+			 (else
+			  (next (cdr oldpair) (set! (cdr last-newpair)
+						    (cons (car oldpair) b))))))))
 		((subtype? (get-type oldcopy) forcible)
 		 (append-aux2 (force oldcopy) b))
 		(else
@@ -724,11 +811,14 @@
 	  a)
 
 	 ((append!-aux2 a b)
-	  (if (null? a)
-	      b
-	      (let ((x (last-pair a)))
-		(set! (cdr x) b)
-		a)))
+	  (cond ((null? a) b)
+		((and (not (eq? (get-type a) cons-pair))
+		      (%forcible? a))
+		 (append!-aux2 (force a) b))
+		(else
+		 (let ((x (last-pair a)))
+		   (set! (cdr x) b)
+		   a))))
 
 	 ((append!-aux3 a b c)
 	  (append!-aux2 a (append!-aux2 b c)))
@@ -811,6 +901,9 @@
 
 (add-method (union (list-type) a b)
   (cond ((null? a) b)
+	((and (not (eq? (get-type a) cons-pair))
+	      (%forcible? a))
+	 (union (force a) b))
 	((memq (car a) b) (union (cdr a) b))
 	(else (union (cdr a) (cons (car a) b)))))
 
@@ -819,6 +912,9 @@
 (add-method (intersection (list-type) a b)
   (iterate aux ((rest a)(answer nil))
     (cond ((null? rest) answer)
+	  ((and (not (eq? (get-type rest) cons-pair))
+		(%forcible? rest))
+	   (aux (force rest) answer))
 	  ((memq (car rest) b)
 	   (aux (cdr rest) (cons (car rest) answer)))
 	  (else (aux (cdr rest) answer)))))
@@ -827,6 +923,9 @@
 
 (add-method (setdifference (list-type) a b)
   (cond ((null? a) nil)
+	((and (not (eq? (get-type a) cons-pair))
+	      (%forcible? a))
+	 (setdifference (force a) b))
 	((memq (car a) b) (setdifference (cdr a) b))
 	(else (cons (car a) (setdifference (cdr a) b)))))
 
@@ -834,7 +933,13 @@
 
 (add-method (setxor (list-type) a b)
   (cond ((null? a) b)
+	((and (not (eq? (get-type a) cons-pair))
+	      (%forcible? a))
+	 (setxor (force a) b))
 	((null? b) a)
+	((and (not (eq? (get-type b) cons-pair))
+	      (%forcible? b))
+	 (setxor a (force b)))
 	((memq (car a) b) (setxor (cdr a) (del eq? (car a) b)))
 	(else (cons (car a) (setxor (cdr a) b)))))
 
@@ -862,6 +967,9 @@
 (define (position-in-list x l)
   (iterate aux ((l l) (i 0))
     (cond ((null? l) nil)
+	  ((and (not (eq? (get-type l) cons-pair))
+		(%forcible? l))
+	   (aux (force l) i))
 	  ((eq? x (car l)) i)
 	  (else (aux (cdr l) (+ i 1))))))
 

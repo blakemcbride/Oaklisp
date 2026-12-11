@@ -240,15 +240,21 @@
       (if (zero? to-do)
 	  s
 	  (iterate pack ((l l) (k 0) (word 0))
-	    (if (or (= k %chars-per-word) (null? l))
-		(block (set! (%load-bp-i i) word)
-		       (aux (+ i 1) l (- to-do (min to-do %chars-per-word))))
-		(let ((c (car l)))
-		  (unless (char? c)
-		    (error "~S is not a character, so it can't go in a string." c))
-		  (pack (cdr l) (+ k 1)
-			(bit-or word (ash-left (bit-and #xFF (%character->fixnum c))
-					       (* 8 k))))))))))
+	    (cond ((or (= k %chars-per-word) (null? l))
+		   (set! (%load-bp-i i) word)
+		   (aux (+ i 1) l (- to-do (min to-do %chars-per-word))))
+		  ;; A promise in the tail is forced (LIB-20; fastmap.oak).
+		  ((and (not (eq? (get-type l) cons-pair))
+			(%forcible? l))
+		   (pack (force l) k word))
+		  (else
+		   (let ((c (car l)))
+		     (unless (char? c)
+		       (error "~S is not a character, so it can't go in a string." c))
+		     (pack (cdr l) (+ k 1)
+			   (bit-or word
+				   (ash-left (bit-and #xFF (%character->fixnum c))
+					     (* 8 k)))))))))))
 
   (add-method (#^string (list-type) l)
     (if (null? l)

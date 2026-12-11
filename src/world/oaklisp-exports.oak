@@ -200,6 +200,7 @@
     fluid-binding-list
     signal-destructure-error
     make-undefined-variable-value
+    %forcible? %forced			; DOLIST, DOLIST-COUNT (LIB-20)
     frozen-here? variable-here?
     %make-cell %crunch
     %allocate %filltag %new-escape %slot escape-object %escape-object-length
