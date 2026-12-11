@@ -1,0 +1,42 @@
+;;; A thread that blocks in C on input or output holds up no other
+;;; thread's collections (TH-9): run by threads-api.test, which sends
+;;; the x each read is waiting for, and takes the output, only when the
+;;; worker thread's marker file appears.  The worker collects many
+;;; times over before it makes that.  See the script for the pipes.
+
+(define (check name got expected)
+  (if (equal? got expected)
+      (format #t "PASS ~A~%" name)
+      (format #t "FAIL ~A: got ~S expected ~S~%" name got expected))
+  (flush standard-output))
+
+(define (blocked marker thunk)
+  (let* ((worker (make-thread
+		  (lambda ()
+		    (dotimes (i 40) (iota 100000))
+		    (with-open-file (s marker out) (format s "done~%"))
+		    'worked)))
+	 (got (thunk)))
+    (list got (thread-join worker))))
+
+(check "collections while a thread reads standard input"
+       (blocked "blk.read" (lambda () (read-char standard-input)))
+       '(#\x worked))
+
+(check "collections while a thread opens a FIFO"
+       (blocked "blk.open"
+		(lambda ()
+		  (with-open-file (s "blk.fifo" in) (read-char s))))
+       '(#\x worked))
+
+(check "collections while a thread writes to a full pipe"
+       (blocked "blk.write"
+		(lambda ()
+		  (dotimes (i 3000)
+		    (write-string
+		     "oaklisp oaklisp oaklisp oaklisp oaklisp oaklisp oaklisp oaklisp"
+		     standard-output)
+		    (newline standard-output))
+		  (flush standard-output)
+		  'written))
+       '(written worked))

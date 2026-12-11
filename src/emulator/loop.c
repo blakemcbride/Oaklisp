@@ -39,6 +39,20 @@
 #include "data.h"
 #include "stacks.h"
 #include "stacks-loop.h"
+
+/* A call that may block, made as a parked thread (threads.h): a
+   collection in another thread need not wait for it. */
+#ifdef THREADS
+#define BLOCKING(...)							\
+  do {									\
+    UNLOCALIZE_ALL();							\
+    OAK_BLOCKING(__VA_ARGS__);						\
+    LOCALIZE_ALL();							\
+  } while (0)
+#else
+#define BLOCKING(...)	OAK_BLOCKING(__VA_ARGS__)
+#endif
+
 #include "gc.h"
 #include "signals.h"
 #include "timers.h"
@@ -651,7 +665,9 @@ loop(ref_t initial_tos)
 	    case 12:		/* GETC */
 	      /* Used in emergency cold load standard-input stream. */
 	      {
-		int c = oak_getc(stdin);
+		int c;
+
+		BLOCKING(c = oak_getc(stdin));
 
 		/* At end of file answer NIL, the way STREAM-PRIMITIVE
 		   getc does; CHAR_TO_REF(EOF) would build a "character"
@@ -666,9 +682,12 @@ loop(ref_t initial_tos)
 	      x = PEEKVAL();
 
 	      CHECKCHAR0(x, 1);
-	      putc(REF_TO_CHAR(x), stdout);
-	      oak_note_putc(REF_TO_CHAR(x), stdout);
-	      fflush(stdout);
+	      {
+		int c = REF_TO_CHAR(x);
+
+		oak_note_putc(c, stdout);
+		BLOCKING(putc(c, stdout); fflush(stdout));
+	      }
 #ifndef FAST
 	      if (trace_insts || trace_valcon || trace_cxtcon)
 		printf("\n");
@@ -2088,47 +2107,67 @@ loop(ref_t initial_tos)
 		    FILE *fd;
 		    if (trace_files)
 		      printf("About to open '%s'.\n", s);
-		    fd = fopen(s,
-			       arg_field == 3 ? READ_MODE :
-			       arg_field == 4 ? WRITE_MODE : APPEND_MODE);
+		    /* A FIFO's open waits for the other end. */
+		    BLOCKING(fd = fopen(s,
+					arg_field == 3 ? READ_MODE :
+					arg_field == 4 ? WRITE_MODE :
+					APPEND_MODE));
 		    free(s);
 		    PEEKVAL() = ((fd == NULL) ? e_false : file_to_ref(fd));
 		  }
 		  GOTO_TOP;
 
 		case 6:	/* fclose */
-		  PEEKVAL()
-		    = BOOL_TO_REF( fclose(ref_to_file(PEEKVAL())) != EOF );
+		  {
+		    FILE *fd = ref_to_file(PEEKVAL());
+		    int r;
+
+		    BLOCKING(r = fclose(fd));
+		    PEEKVAL() = BOOL_TO_REF(r != EOF);
+		  }
 		  GOTO_TOP;
 
 		case 7:	/* fflush */
-		  PEEKVAL()
-		    = BOOL_TO_REF( fflush(ref_to_file(PEEKVAL())) != EOF );
+		  {
+		    FILE *fd = ref_to_file(PEEKVAL());
+		    int r;
+
+		    BLOCKING(r = fflush(fd));
+		    PEEKVAL() = BOOL_TO_REF(r != EOF);
+		  }
 		  GOTO_TOP;
 
 		case 8:	/* putc */
 		  POPVAL(x);
 		  y = PEEKVAL();
 		  CHECKCHAR1(y, 2);
-		  PEEKVAL()
-		    = BOOL_TO_REF( putc(REF_TO_CHAR(y), ref_to_file(x)) != EOF);
-		  oak_note_putc(REF_TO_CHAR(y), ref_to_file(x));
+		  {
+		    FILE *fd = ref_to_file(x);
+		    int c = REF_TO_CHAR(y), r;
+
+		    BLOCKING(r = putc(c, fd));
+		    oak_note_putc(c, fd);
+		    PEEKVAL() = BOOL_TO_REF(r != EOF);
+		  }
 		  GOTO_TOP;
 
 		case 9:	/* getc */
 		  {
-		    int c = oak_getc(ref_to_file(PEEKVAL()));
+		    FILE *fd = ref_to_file(PEEKVAL());
+		    int c;
+
+		    BLOCKING(c = oak_getc(fd));
 		    /* When possible, if an EOF is read from an interactive
 		       stream, the eof should be cleared so regular stuff
 		       can be read thereafter. */
 		    if (c == EOF)
 		      {
-			if (ISATTY(ref_to_file(PEEKVAL())))
+			if (ISATTY(fd))
 			  {
 			    if (trace_files)
 			      printf("Clearing EOF.\n");
 
-			    clearerr(ref_to_file(PEEKVAL()));
+			    clearerr(fd);
 			  }
 			PEEKVAL() = e_nil;
 		      }
@@ -2279,11 +2318,7 @@ loop(ref_t initial_tos)
 		    {
 		      bool built;
 
-		      UNLOCALIZE_ALL();
-		      THREADY(oak_thread_blocking_begin());
-		      built = oak_native_cc(c_file, so_file);
-		      THREADY(oak_thread_blocking_end());
-		      LOCALIZE_ALL();
+		      BLOCKING(built = oak_native_cc(c_file, so_file));
 		      PEEKVAL() = built ? e_t : e_nil;
 		    }
 		    free(c_file);

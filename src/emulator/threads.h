@@ -53,12 +53,23 @@ extern __thread int oak_thread_index_var __attribute__((tls_model("initial-exec"
    every entry point (oaklisp.c, embed-native.c) does first. */
 extern void oak_thread0_init(void);
 
-/* Around a long blocking call (the C compiler) made with this thread's
-   stacks synchronized: the thread counts as at a safepoint meanwhile,
-   so a collection does not wait for it, and it leaves that state under
-   gc_lock, like a parked thread. */
+/* Around a call that may block (input, output to a pipe, the C
+   compiler) made with this thread's stacks synchronized: the thread
+   counts as at a safepoint meanwhile, so a collection does not wait for
+   it, and it leaves that state under gc_lock, like a parked thread. */
 extern void oak_thread_blocking_begin(void);
 extern void oak_thread_blocking_end(void);
+
+/* Such a call: no ref of the heap's may be in it, as another thread can
+   collect before it is done. */
+#define OAK_BLOCKING(...)						\
+  do {									\
+    oak_thread_blocking_begin();					\
+    __VA_ARGS__;							\
+    oak_thread_blocking_end();						\
+  } while (0)
+#else
+#define OAK_BLOCKING(...)	do { __VA_ARGS__; } while (0)
 #endif
 
 

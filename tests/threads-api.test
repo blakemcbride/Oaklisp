@@ -42,3 +42,45 @@ if test -f api-native/threads-api.so; then
 else
   echo "no native module built; native leg skipped"
 fi
+
+# A thread blocked reading, opening a FIFO or writing to a full pipe is
+# not waited for by the collections of another (thread-blocking.oak).
+# What it waits for comes once the other thread is done, or after 20
+# seconds, when it is a y.
+rm -rf blocking && mkdir blocking && cd blocking || exit 99
+await() {
+  i=0
+  until test -f "$1"; do
+    test $i -lt $((20 * ${OAK_TIMEOUT_SCALE:-1})) || return 1
+    sleep 1
+    i=$((i + 1))
+  done
+}
+send() { await "$1" && echo x || echo y; }
+blocking() {
+  rm -f blk.*
+  mkfifo blk.fifo || { echo "no FIFOs; blocking leg skipped"; return; }
+  ( await blk.read; send blk.open > blk.x
+    limit 60 sh -c 'cat blk.x > blk.fifo' ) &
+  send blk.read | limit 120 "$@" 2>blk.err \
+    | ( await blk.write || echo "FAIL no collection with the pipe full"; cat ) \
+    | tr '\r' '\n' | grep -E '^(PASS|FAIL)' > blk.out
+  wait
+  test "$(grep -c '^PASS' blk.out)" = 3 && ! grep -q '^FAIL' blk.out \
+    || { cat blk.out; tail -5 blk.err; fail "blocking: $1"; }
+}
+blocking "$OAKLISP" --batch --size-heap 64 --world "$OAKWORLD" -- \
+  --locale system-locale --load "$testdir/thread-blocking" --exit
+echo "collections with a thread blocked pass"
+
+# And in an executable, whose streams are native code.
+if test -f "$top_builddir/src/world/native/liboaknat.a"; then
+  cp "$testdir/thread-blocking.oak" .
+  "$top_builddir/oakc" thread-blocking.oak -o blocking-x >oakc.log 2>&1 \
+    || { cat oakc.log; fail "oakc failed for thread-blocking.oak"; }
+  OAKLISP_OPTIONS='--size-heap 64'; export OAKLISP_OPTIONS
+  blocking ./blocking-x
+  echo "collections with a thread blocked pass in an executable"
+else
+  echo "no native runtime; the executable's leg skipped"
+fi

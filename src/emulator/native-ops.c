@@ -351,11 +351,20 @@ push_room(ref_t * sp)
   return sp;
 }
 
+/* A call that may block, made as a parked thread (threads.h): the stack
+   is synchronized for a collection in another thread meanwhile. */
+#define RT_BLOCKING(...)						\
+  do {									\
+    value_stack.sp = sp;						\
+    OAK_BLOCKING(__VA_ARGS__);						\
+  } while (0)
+
 ref_t *
 oak_rt_getc(ref_t * sp)
 {
-  int c = oak_getc(stdin);
+  int c;
 
+  RT_BLOCKING(c = oak_getc(stdin));
   sp = push_room(sp);
   *++sp = (c == EOF ? e_nil : CHAR_TO_REF(c));
   return sp;
@@ -368,9 +377,12 @@ oak_rt_putc(ref_t * sp)
 
   if (!SUBTAG_IS(x, CHAR_SUBTAG))
     return false;
-  putc(REF_TO_CHAR(x), stdout);
-  oak_note_putc(REF_TO_CHAR(x), stdout);
-  fflush(stdout);
+  {
+    int c = REF_TO_CHAR(x);
+
+    oak_note_putc(c, stdout);
+    RT_BLOCKING(putc(c, stdout); fflush(stdout));
+  }
   return true;
 }
 
@@ -419,7 +431,9 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
 
 	if (trace_files)
 	  printf("About to open '%s'.\n", s);
-	fd = fopen(s, n == 3 ? READ_MODE : n == 4 ? WRITE_MODE : APPEND_MODE);
+	/* A FIFO's open waits for the other end. */
+	RT_BLOCKING(fd = fopen(s, n == 3 ? READ_MODE :
+			       n == 4 ? WRITE_MODE : APPEND_MODE));
 	free(s);
 	sp -= 1;
 	sp[0] = (fd == NULL) ? e_false : file_to_ref(fd);
@@ -427,10 +441,22 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
       break;
 
     case 6:
-      sp[0] = BOOL_TO_REF(fclose(ref_to_file(sp[0])) != EOF);
+      {
+	FILE *fd = ref_to_file(sp[0]);
+	int r;
+
+	RT_BLOCKING(r = fclose(fd));
+	sp[0] = BOOL_TO_REF(r != EOF);
+      }
       break;
     case 7:
-      sp[0] = BOOL_TO_REF(fflush(ref_to_file(sp[0])) != EOF);
+      {
+	FILE *fd = ref_to_file(sp[0]);
+	int r;
+
+	RT_BLOCKING(r = fflush(fd));
+	sp[0] = BOOL_TO_REF(r != EOF);
+      }
       break;
 
     case 8:
@@ -439,21 +465,29 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
 	return 2;
       x = sp[0];
       sp -= 1;
-      sp[0] = BOOL_TO_REF(putc(REF_TO_CHAR(y), ref_to_file(x)) != EOF);
-      oak_note_putc(REF_TO_CHAR(y), ref_to_file(x));
+      {
+	FILE *fd = ref_to_file(x);
+	int c = REF_TO_CHAR(y), r;
+
+	RT_BLOCKING(r = putc(c, fd));
+	oak_note_putc(c, fd);
+	sp[0] = BOOL_TO_REF(r != EOF);
+      }
       break;
 
     case 9:
       {
-	int c = oak_getc(ref_to_file(sp[0]));
+	FILE *fd = ref_to_file(sp[0]);
+	int c;
 
+	RT_BLOCKING(c = oak_getc(fd));
 	if (c == EOF)
 	  {
-	    if (ISATTY(ref_to_file(sp[0])))
+	    if (ISATTY(fd))
 	      {
 		if (trace_files)
 		  printf("Clearing EOF.\n");
-		clearerr(ref_to_file(sp[0]));
+		clearerr(fd);
 	      }
 	    sp[0] = e_nil;
 	  }
@@ -544,11 +578,7 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
 	{
 	  bool built;
 
-	  value_stack.sp = sp;
-	  THREADY(oak_thread_blocking_begin());
-	  built = oak_native_cc(c_file, so_file);
-	  THREADY(oak_thread_blocking_end());
-	  sp = value_stack.sp;
+	  RT_BLOCKING(built = oak_native_cc(c_file, so_file));
 	  sp[0] = built ? e_t : e_nil;
 	}
 	free(c_file);

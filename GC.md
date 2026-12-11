@@ -961,10 +961,12 @@ round for that long, so it polls too (`wait_for_gc`, stacks
 synchronized) or stays short.
 
 **Blocking.**  A thread that blocks in C -- a park, a sleep, a
-condition variable, a lock it may wait long for -- blocks as a parked
-thread: `gc_ready[i] = 1` before, with its stacks synchronized, and
-cleared under `gc_lock` after (`oak_thread_park`,
-`oak_thread_sleep_ms`, `ms_wait_cycle`), so that the GC thread does
+condition variable, a lock it may wait long for, input, output to a
+pipe -- blocks as a parked thread: `gc_ready[i] = 1` before, with its
+stacks synchronized, and cleared under `gc_lock` after
+(`oak_thread_park`, `oak_thread_sleep_ms`, `ms_wait_cycle`; around a
+system call, `OAK_BLOCKING`, threads.h, by way of `BLOCKING` in loop.c
+and `RT_BLOCKING` in native-ops.c), so that the GC thread does
 its handshake part for it and a pause counts it.  A lock taken on a
 hot path (`alloc_lock`) is taken with `trylock`, polling `gc_pending`
 while waiting, because a thread blocked on a mutex can take part in

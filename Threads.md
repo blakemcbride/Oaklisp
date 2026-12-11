@@ -273,9 +273,10 @@ interpreter:
 - Module registration, name resolution and site fills take
   `native_lock`/`site_lock`; the function table grows in chunks that
   never move, so a stub's index is read without a lock.
-- The C compiler run by `--compile-native` counts as time parked
-  (`oak_thread_blocking_begin`/`end`), so a collection in another
-  thread does not wait for it.
+- Input, output, opening a file and the C compiler run by
+  `--compile-native` count as time parked (`OAK_BLOCKING`, threads.h),
+  in bytecode too, so a collection in another thread does not wait for
+  a read at a prompt, a full pipe or the compiler.
 - `%test-and-set-locative` in native code is `oak_rt_test_and_set`,
   the same compare-and-swap; `%make-heavyweight-thread` and
   `%thread-yield` are real; parking and sleeping synchronize the
