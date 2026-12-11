@@ -357,6 +357,21 @@
 	       (thread-join th)))
        '(#f #f done))
 
+;;; TH-16: a wait that was an error, as its caller didn't hold the mutex,
+;;; stayed among the waiters, and took the next notify.
+(check "TH-16: condition-wait without the mutex"
+       (let ((m (make mutex)) (cv (make condition-variable)))
+	 (let* ((refused
+		 (lambda (thunk)
+		   (catch-errors (general-error (lambda (e) 'refused))
+		     (thunk))))
+		(one (refused (lambda () (condition-wait cv m 10))))
+		(two (refused (lambda ()
+				(with-mutex m (condition-wait cv m 'soon)))))
+		(three (refused (lambda () (condition-wait cv 'm 10)))))
+	   (list one two three (condition-notify cv))))
+       '(refused refused refused #f))
+
 ;;; TH-14: a throw to a catch of another process is an error in the
 ;;; thrower, before any cleanup: here it ran the joiner's on the
 ;;; thread, and the program ended.  So is calling a continuation of

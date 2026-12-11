@@ -1218,32 +1218,52 @@
 ;;; unmarked (by an unpark meant for an earlier park of the thread), a
 ;;; waiter parks again, for what is left of a timeout (TH-12); when
 ;;; that runs out it takes its ticket off itself and returns #f: no
-;;; notify is ever spent on a waiter that has gone.
+;;; notify is ever spent on a waiter that has gone -- nor on one that
+;;; has left by a throw, whose ticket goes the same way, or passes the
+;;; notify on if it has come, nor on one that never waited, for want of
+;;; the mutex (TH-16).
 
 (add-method (condition-wait (condition-variable waiters lock) self m . timeout)
-  (let* ((ms (%wait-timeout timeout))
-	 (ticket (%guard lock
-			 (lambda ()
-			   (%disable-alarms)	; until parked (see START)
-			   (let ((tk (cons (%thread-index) #f)))
-			     (set! waiters (append! waiters (list tk)))
-			     tk)))))
-    ;; M let go of entirely, and taken back as many times: held twice,
-    ;; one release left the waiter parked holding it, which no notifier
-    ;; could then take (TH-7).
-    (let ((held (%release-mutex-fully m)))
-      (iterate park ((ms ms))
-	(let ((left (%thread-park ms)))
-	  (when (and left (not (cdr ticket)))
-	    (park (and ms left)))))
-      (%enable-alarms)
-      (let ((notified (%guard lock
+  (let ((ms (%wait-timeout timeout))
+	(ticket (cons (%thread-index) #f))
+	(held #f)
+	(woken #f)
+	(notified #f))
+    (unless (eq? (%mutex-owner m) (%mutex-self m))
+      (error "CONDITION-WAIT with mutex ~S, which its caller does not hold.~%"
+	     (or (mutex-name m) m)))
+    (wind-protect
+	;; M let go of entirely, and taken back as many times: held
+	;; twice, one release left the waiter parked holding it, which
+	;; no notifier could then take (TH-7).
+	(block (%guard lock
+		       (lambda ()
+			 (set! waiters (append! waiters (list ticket)))))
+	       (set! held (%release-mutex-fully m)))
+	(block (iterate park ((ms ms))
+		 ;; Alarms off from naming the OS thread until it is
+		 ;; parked (see START).
+		 (unless (%guard lock
+				 (lambda ()
+				   (or (cdr ticket)
+				       (block (%disable-alarms)
+					      (set! (car ticket) (%thread-index))
+					      #f))))
+		   (let ((left (%thread-park ms)))
+		     (%enable-alarms)
+		     (when left
+		       (park (and ms left))))))
+	       (set! woken #t))
+      (block
+       (set! notified (%guard lock
 			      (lambda ()
 				(or (cdr ticket)
 				    (block (set! waiters (delq ticket waiters))
-					   #f))))))
-	(%acquire-mutex-times m held)
-	notified))))
+					   #f)))))
+       (%acquire-mutex-times m held)
+       (when (and notified (not woken))
+	 (condition-notify self))))
+    notified))
 
 (add-method (condition-notify (condition-variable waiters lock) self)
   (let ((w (%guard lock
