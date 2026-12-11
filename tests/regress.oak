@@ -253,6 +253,13 @@
 	 (list r (rg-caught (lambda () (force f))) rg-th14-times))
        '(stayed caught 1))
 
+;;; LIB-19: PSET was an error, whatever its clauses.
+(check "LIB-19 pset"
+       (let ((a 1) (b 2) (c (list 3)))
+	 (pset (a b) (b (car c)) ((car c) a))
+	 (list a b c))
+       '(2 3 (1)))
+
 ;;; LIB-1: INTERN names the symbol with a copy of the string, which the
 ;;; caller may change afterwards.
 (check "LIB-1 intern copies its string"
