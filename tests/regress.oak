@@ -981,3 +981,12 @@
 			    `(fselect-type ,sel ((integer) 'int))))))
 	    '((delay 1 2) (1 2) 5 (v (delay 1))))
        '(caught caught caught returned))
+
+;;; LIB-30: HEAD was a locatable operation with neither setter nor
+;;; locater methods, so (set! (head l n) x) reported a wrong argument
+;;; count to (SETTER HEAD).
+(check "LIB-30 HEAD is a plain operation"
+       (list (eq? (get-type head) operation)
+	     (rg-caught (lambda () (let ((l (list 1 2 3)))
+				     (set! (head l 1) '(z))))))
+       '(#t caught))

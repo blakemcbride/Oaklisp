@@ -24,7 +24,10 @@
 ;;
 
 ;;; These guys are generic; see definitions in sequences.oak.
-(define-instance head locatable-operation)
+;;; HEAD makes a new sequence, so there is nothing for it to set or
+;;; locate.  It was a LOCATABLE-OPERATION without the methods, and
+;;; (set! (head l n) x) failed with a confusing argument count (LIB-30).
+(define-instance head operation)
 (define-instance tail locatable-operation)
 (define-instance last locatable-operation)
 
