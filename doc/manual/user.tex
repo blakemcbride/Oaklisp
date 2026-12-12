@@ -305,7 +305,8 @@ of milliseconds.  \emph{N} must be positive (zero divides by zero).}
 % src: bignum2.oak:67
 \op{fact}{n}
 \doc{The factorial of the non-negative integer \emph{n}, computed as a
-balanced tree of products.  A negative \emph{n} is an error.}
+balanced tree of products.  It is an error if \emph{n} is negative or
+not an integer.}
 \begin{verbatim}
 (fact 0)     ; => 1
 (fact 25)    ; => 15511210043330985984000000

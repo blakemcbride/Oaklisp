@@ -759,6 +759,7 @@
 (check "fact: example" (list (fact 0) (fact 25)) '(1 15511210043330985984000000))
 (check "fact: 5" (fact 5) 120)
 (check "fact: negative" (rep (lambda () (fact -1))) '(err "FACT of the negative number -1."))
+(check "fact: not an integer" (rep (lambda () (fact 1/2))) '(err "FACT of 1/2, which is not an integer."))
 
 ;;; argline
 (check "argline: strings after --" (every? string? argline) #t)

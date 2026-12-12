@@ -935,3 +935,8 @@
 	     (if (frozen-here? rg-lib23-locale 'rg-lib23-fv) #t #f)
 	     (eq? #*current-locale system-locale))
        '(#t returned #t #t))
+
+;;; LIB-24: FACT of a fraction counted down past zero, forever.
+(check "LIB-24 FACT of a non-integer is an error"
+       (map (lambda (n) (rg-caught (lambda () (fact n)))) '(1/2 -1 a 0))
+       '(caught caught caught returned))

@@ -65,6 +65,10 @@
 
 
 (define (fact n)
+  ;; A fraction counted down past zero without meeting it, forever
+  ;; (LIB-24).
+  (unless (integer? n)
+    (error "FACT of ~S, which is not an integer." n))
   (when (negative? n)
     (error "FACT of the negative number ~S." n))
   (iterate next ((n n)(tree '()))
