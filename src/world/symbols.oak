@@ -45,15 +45,21 @@
 		     (set! (present? symbol-table name)
 			   (make symbol name))))))))
 
+;;; The symbol in the table, as for a string: SELF, entered if its name
+;;; is not there yet.  An interned symbol is the one in the table, and
+;;; came back as the warning's () (LIB-26); a warning is for another
+;;; symbol of the same name.
+
 (add-method (intern (symbol print-name) self)
-  (if (%guard *symbol-table-mutex*
-	      (lambda ()
-		(if (present? symbol-table print-name)
-		    #f
-		    (block (set! (present? symbol-table print-name) self)
-			   #t))))
-      self
-      (warning "attempt to reintern symbol ~S ignored.~%" self)))
+  (let ((interned
+	 (%guard *symbol-table-mutex*
+		 (lambda ()
+		   (cond ((present? symbol-table print-name) => cdr)
+			 (else (set! (present? symbol-table print-name) self)
+			       self))))))
+    (unless (eq? interned self)
+      (warning "~S is not interned: the symbol of that name is.~%" self))
+    interned))
 
 ;;; The following variable is used so that the symbols.oa file does
 ;;; not have to be manually edited each time symbols is recompiled.

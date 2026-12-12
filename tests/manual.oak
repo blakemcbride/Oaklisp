@@ -1268,6 +1268,12 @@
        (let ((s (make symbol (str #\Z #\Z #\Q #\Q #\7))))
 	 (list (eq? (intern s) s) (eq? (intern (str #\Z #\Z #\Q #\Q #\7)) s)))
        '(#t #t))
+(check "intern: an interned symbol" (eq? (intern 'car) 'car) #t)
+(check "intern: another symbol of the same name"
+       (let* ((s (make symbol (str #\C #\A #\R))) (r #f)
+	      (w (capture-err (lambda () (set! r (intern s))))))
+	 (list (eq? r 'car) (true? (subsequence? "is not interned" w))))
+       '(#t #t))
 (check "gensym: symbol" (symbol? (gensym "G")) #t)
 (check "gensym: name" (let ((s (#^string (gensym "G"))))
 			(list (nth s 0) (digit? (nth s 1) 10)))

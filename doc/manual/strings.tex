@@ -93,8 +93,11 @@ case conversion: \texttt{(intern "FOO")} is \texttt{foo}, but
 \texttt{(intern "foo")} is the symbol that prints as
 \texttt{|foo|}.  A new symbol's name is a copy of \emph{string}, so
 changing the string afterwards does not change the symbol.  Given a
-symbol made with \texttt{(make symbol \emph{name})} whose name is not
-yet in the table, \df{intern} enters that symbol and returns it.}
+symbol, \df{intern} returns the symbol of that name in the table,
+entering the symbol given if there is none: so \texttt{(intern 'car)}
+is \df{car}, and a symbol made with \texttt{(make symbol
+\emph{name})} is entered if its name is new.  Given a symbol whose
+name belongs to another symbol already, it warns.}
 
 % src: symbols.oak:89
 \op{gensym}{prefix}

@@ -951,3 +951,9 @@
     (set! after (+ after 1))
     (list thunk-runs after)))
 (check "LIB-25 LWP with a thunk that returns" (rg-lib25) '(1 1))
+
+;;; LIB-26: INTERN of a symbol that was interned already warned that
+;;; it was reinterning it and returned ().
+(check "LIB-26 INTERN of an interned symbol"
+       (list (eq? (intern 'car) 'car) (eq? (intern 'rg-lib26) 'rg-lib26))
+       '(#t #t))
