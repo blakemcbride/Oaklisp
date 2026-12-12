@@ -17,8 +17,17 @@
 
 ;;; Copyright (C) 1989 Kevin J. Lang & Barak A. Pearlmutter
 
+;;; While the form runs, LOCALE is the current locale, as LOAD makes
+;;; it, so that what the form does in the current locale -- the freeze
+;;; DEFINE-CONSTANT does, say -- happens in LOCALE and not the caller's
+;;; (LIB-23).  The binding is left out when LOCALE is current already,
+;;; so a SET! of #*CURRENT-LOCALE at the prompt or in --eval sticks.
+
 (define (eval form locale)
-  (subeval (expand-groveling locale form) locale))
+  (if (eq? locale #*current-locale)
+      (subeval (expand-groveling locale form) locale)
+      (bind ((#*current-locale locale))
+	(subeval (expand-groveling locale form) locale))))
 
 (define (subeval form locale)
   (#*top-level-evaluator form locale))

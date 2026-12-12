@@ -917,3 +917,21 @@
 	 (list v (number? (subsequence? "RG-LIB22-TOP" out))
 	       (number? (subsequence? "RG-A" out)) a))
        '(() #t #t rg-a))
+
+;;; LIB-23: EVAL in another locale left the current locale as it was,
+;;; so DEFINE-CONSTANT froze its variable in the caller's locale, where
+;;; it was not installed: an error.  (The pieces of DEFINE-CONSTANT, so
+;;; that an executable, which runs no bytecode, can evaluate them.)
+(define rg-lib23-locale (make locale (list system-locale)))
+(let ((old standard-error))
+  (set! standard-error (make string-output-stream))
+  (eval '(define rg-lib23-fv 10) rg-lib23-locale)
+  (set! standard-error old))
+(check "LIB-23 EVAL makes its locale current"
+       (list (eq? (eval '#*current-locale rg-lib23-locale) rg-lib23-locale)
+	     (rg-caught (lambda ()
+			  (eval '(freeze-in-current-locale 'rg-lib23-fv)
+				rg-lib23-locale)))
+	     (if (frozen-here? rg-lib23-locale 'rg-lib23-fv) #t #f)
+	     (eq? #*current-locale system-locale))
+       '(#t returned #t #t))

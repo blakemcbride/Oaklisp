@@ -652,8 +652,9 @@
 (check "export-sharing-cell: superiors not searched" esc-r #f)
 ;; DEFINE-CONSTANT is DEFINE and FREEZE-IN-CURRENT-LOCALE; evaluated in
 ;; pieces so that an executable, which cannot run bytecode, can do it.
+;; EVAL makes SRC the current locale, so the freeze happens there.
 (capture-err (lambda () (eval '(define fv 10) src)))
-(bind ((#*current-locale src)) (freeze-in-current-locale 'fv))
+(eval '(freeze-in-current-locale 'fv) src)
 (export-sharing-cell src dst 'fv)
 (check "export-sharing-cell: frozen status not carried" (list (true? (frozen? src 'fv)) (true? (frozen? dst 'fv))) '(#t #f))
 

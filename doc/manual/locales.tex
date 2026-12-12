@@ -25,7 +25,12 @@ from symbols to storage cells.
 \section{Evaluation}
 
 \op{eval}{form locale}
-\doc{Evaluates \emph{form} relative to \emph{locale}.}
+\doc{Evaluates \emph{form} relative to \emph{locale}.  While it runs,
+\dffl{current-locale} is bound to \emph{locale}, as \df{load} binds
+it, so that \df{define-constant} and anything else that acts on the
+current locale act on \emph{locale}.  When \emph{locale} is the
+current locale already nothing is bound, so a form that sets
+\dffl{current-locale} changes it for good.}
 
 Although programmers don't often need to call \df{eval} directly,
 every expression typed at the top level is passed in to \df{eval} to
@@ -36,7 +41,8 @@ function.
 \op{load}{file-name $[$locale$]$}
 \doc{Reads all of the forms in the file \emph{file-name} and evaluates
 them relative to \emph{locale}, which defaults to the value of
-\dffl{current-locale} if not specified.}
+\dffl{current-locale} if not specified.  \dffl{current-locale} is
+bound to \emph{locale} while the file loads.}
 
 The file compiler can be used to create an assembly language file that
 has the same effect as an Oaklisp source file.
