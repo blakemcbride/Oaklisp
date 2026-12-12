@@ -12,7 +12,7 @@
 \renewcommand{\headrulewidth}{0in}
 \rfoot{\small Page \thepage\ of \pageref{lastpage}}
 \cfoot{}
-\lfoot{\small rev. 10/30/26}
+\lfoot{\small rev. 12/11/26}
 
 \begin{document}
 
@@ -75,24 +75,26 @@ after it was compiled is not shadowed by a stale object.
 \smallskip
 \begin{verbatim}
     (dump-world "snapshot.bin")  ; save current world, keep running
-    (load-world "snapshot.bin")  ; replace running world (never returns)
+    (load-world "snapshot.bin")  ; replace running world
 \end{verbatim}
 
 The running system can save its entire state with \emph{dump-world} and
-replace itself with a saved world using \emph{load-world}, which never
-returns.  The files are ordinary world images usable with \texttt{-{}-world}.
+replace itself with a saved world using \emph{load-world}, which does
+not return unless the file cannot be loaded, when it signals an error.
+The files are ordinary world images usable with \texttt{-{}-world}.
 
 \newpage
 
 {\Large \bfseries Data Types}
 
-Use {\ttfamily (get-type x)} to get the type of an item.
+Each example is an instance of the type named ({\ttfamily (is-a? x type)} is true);
+{\ttfamily (get-type x)} gives its most specific type, such as fixnum for 48.
 
 \hspace{.75in}
 \hbox{\begin{tabular}{|l|l|l|}\hline
 Type & Comment & Example \\\hline
 null-type & null list \& false & nil or \#f or {\ttfamily \textquotesingle{}}() \\
-truths & true & t or \#t \\
+truths & true (named only in system-locale) & t or \#t \\
 &&\\
 integer & decimal & 48  \\
  & binary & \#b1011 \\
@@ -119,11 +121,11 @@ symbol & case insensitive (up-cased) &  {\ttfamily \textquotesingle{}}symb \\
 &&\\
 string & with embedded \verb+"+ & ``hello\verb+\"+ there'' \\
 &&\\
-list && {\ttfamily \textquotesingle{}}(hello there) \\
+list-type && {\ttfamily \textquotesingle{}}(hello there) \\
 &&\\
 simple-vector && \#(3 4 hello) \\
 &&\\
-type & root of all types & type \\
+type & the type of every type & type \\
      & root of all objects & object \\
 \hline
 \end{tabular}}
@@ -611,9 +613,9 @@ functions, assigned to variables, etc..  They are all treated the
 same.
 
 
-Oaklisp has two root classes/types named
-\emph{Object} and \emph{Type}.  \emph{Type} is the root of all types, and \emph{Object} is the
-root of all objects. 
+Oaklisp has two special types, \emph{Object} and \emph{Type}.  Every
+object is an instance of \emph{Object}, and every type, \emph{Type}
+itself included, is an instance of \emph{Type}.
 
 For purposes of this and following examples, the following naming scheme shall be used:
 
