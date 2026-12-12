@@ -429,9 +429,11 @@ runtime: `make -C src/world native-world` first.
   holds; everything else spills first and uses the ordinary emission.
 - Options: `-o`, repeatable `--eval EXPR` (after the program runs),
   `--locale`, `--runtime DIR`, `-w`/`--whole-program`, `--ir`,
-  `--interpreter`, `--strip`, `--keep`.  The executable's own
-  arguments follow a `--` on the argument line.  Sizes: ~7 MB
-  stripped, ~9 MB with the full runtime linked.
+  `--interpreter`, `--strip`, `--keep`.  The executable's command
+  line is the program's own: `argline` holds the built-in options,
+  `--`, then the arguments it was given.  Sizes, for a small program:
+  ~46 MB as built (mostly debugging information), ~13 MB after
+  strip(1); `--strip` ~41 MB and ~11 MB.
 
 `make native-world` (in `src/world`, needs the ordinary world first)
 rebuilds the whole world natively into `src/world/native/`: stub `.oa`

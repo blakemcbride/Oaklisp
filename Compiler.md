@@ -72,10 +72,13 @@ order:
 ./oakc a.oak b.oak -o prog
 ```
 
-The executable's own command-line arguments go after a `--`:
+The executable's command line is the program's own: `argline` holds
+the options oakc built in, then `--`, then the arguments the
+executable was given, so the program finds them after the first `--`,
+as one run by `oaklisp` does (`(cdr (member "--" argline))`):
 
 ```sh
-./prog -- these words reach the program
+./prog these words reach the program
 ```
 
 Options:
@@ -119,8 +122,10 @@ Options:
   names (oakc keeps those).
 - `--keep` — keep the work directory and say where it is.
 
-Sizes run about 7 MB stripped, 9 MB with the full runtime; `--strip`
-takes roughly another 10–15% off and shrinks the image about 25%.
+A small program's executable is about 46 MB as built, most of it
+debugging information, and about 13 MB after strip(1); `--strip`
+takes roughly another 10–15% off (41 MB, 11 MB) and shrinks the image
+about 25%.
 
 ## Choosing a mode
 
