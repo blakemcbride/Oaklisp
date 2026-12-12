@@ -489,7 +489,9 @@
 (check "fselect-type: variable itself unchanged" (is-a? fsy string) #f)
 (check "fselect-type: nested promises" (fselect-type (v (delay (delay 2))) ((integer) (list 'int v))) '(int 2))
 (check "fselect-type: otherwise after forcing" (fselect-type (v (delay 'a)) ((integer) 'int) (otherwise (list 'other v))) '(other a))
-(check "fselect-type: other selector forms taken as (var expr)" (fselect-type (delay 1) ((integer) 'int)) 'int)
+(check "fselect-type: a call of one argument taken as (var expr)" (fselect-type (delay 1) ((integer) (list 'int delay))) '(int 1))
+(check "fselect-type: other selector forms are errors"
+       (car (rep (lambda () ((macro? #*current-locale 'fselect-type) '(fselect-type (delay 1 2) ((integer) 'int)))))) 'err)
 (check "eselect-type: match" (eselect-type 3 ((integer) 1)) 1)
 (check "eselect-type: error" (rep (lambda () (eselect-type 'a ((integer) 1)))) '(err "Inappropriate type.
 "))

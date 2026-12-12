@@ -970,3 +970,14 @@
 (check "LIB-28 TEST-AND-SETTABLE is exported"
        (if (variable? oaklisp-locale 'test-and-settable) #t #f)
        #t)
+
+;;; LIB-29: FSELECT-TYPE took any selector that was not a symbol apart
+;;; as (VARIABLE EXPRESSION), so (delay 1 2) gave a destructuring
+;;; error, and anything else odd no error at all.
+(check "LIB-29 FSELECT-TYPE checks its selector"
+       (map (lambda (sel)
+	      (rg-caught (lambda ()
+			   ((macro? system-locale 'fselect-type)
+			    `(fselect-type ,sel ((integer) 'int))))))
+	    '((delay 1 2) (1 2) 5 (v (delay 1))))
+       '(caught caught caught returned))

@@ -226,10 +226,17 @@
 			     v expr)
 			(aux clauses #f v expr))))))
 
-      (if (symbol? selector)
-	  (aux2 selector selector)
-	  (destructure* (v expr) selector
-	    (aux2 v expr))))))
+      ;; Any other selector used to be taken apart as (V EXPR), quietly
+      ;; or with a destructuring error (LIB-29).  A call of one
+      ;; argument still reads as one: there is no telling them apart.
+      (cond ((symbol? selector)
+	     (aux2 selector selector))
+	    ((and (pair? selector) (symbol? (car selector))
+		  (pair? (cdr selector)) (null? (cddr selector)))
+	     (aux2 (car selector) (cadr selector)))
+	    (else
+	     (error "FSELECT-TYPE selects on a variable or on (VARIABLE EXPRESSION), not ~S."
+		    selector))))))
 
 
 

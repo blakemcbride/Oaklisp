@@ -153,7 +153,9 @@ or a future), it is forced and the clauses are tried again with its
 value.  \emph{Selector} must be a variable, which is rebound to the
 forced value within the clauses, or \emph{\lpar variable
 expression\rpar}, which binds \emph{variable} to the value of
-\emph{expression}; any other form is taken apart as the latter.  An
+\emph{expression}; any other form is an error.  A call of one
+argument has the second shape: \texttt{(fselect-type (f x) \ldots)}
+binds a variable named \texttt{f} to the value of \texttt{x}.  An
 \df{otherwise} clause must come last.  Since forcing happens only when
 no clause fits, a clause for \df{forcible} or \df{object} catches a
 promise unforced.}
