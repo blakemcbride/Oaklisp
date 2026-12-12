@@ -260,10 +260,16 @@
 	       (and (<= (#^number #\a) cn)
 		    (< cn (+ (#^number #\a) (- base 10)))))))))
 
+;;; Any other character used to give a meaningless number: #\+ gave
+;;; -5 (LIB-31).
 (define (digit-value c)
-  (let ((c (#^number c)))
-    (cond ((<= c (#^number #\9)) (- c (#^number #\0)))
-	  ((<= c (#^number  #\Z)) (- c (- (#^number #\A) 10)))
-	  (else (- c (- (#^number #\a) 10))))))
+  (let ((n (#^number c)))
+    (cond ((and (<= (#^number #\0) n) (<= n (#^number #\9)))
+	   (- n (#^number #\0)))
+	  ((and (<= (#^number #\A) n) (<= n (#^number #\Z)))
+	   (- n (- (#^number #\A) 10)))
+	  ((and (<= (#^number #\a) n) (<= n (#^number #\z)))
+	   (- n (- (#^number #\a) 10)))
+	  (else (error "~S is not a digit." c)))))
 
 ;;; eof

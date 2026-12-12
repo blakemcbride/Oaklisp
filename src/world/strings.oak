@@ -73,7 +73,11 @@
   (listify-args (lambda (rest) (make-string-filled len rest)) . rest))
 
 (define (make-string-filled len rest)
-  (cond ((negative? len)
+  (cond ((and (not (null? rest)) (not (null? (cdr rest))))
+	 ;; They were ignored (LIB-31).
+	 (error "MAKE-STRING takes a length and a character, not also ~S."
+		(cdr rest)))
+	((negative? len)
 	 (error "Cannot make a string of ~D characters." len))
 	((zero? len) "")
 	(else

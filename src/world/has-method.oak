@@ -19,11 +19,19 @@
 
 ;;; Define the has-method? operation.
 
+;;; Every instance of every type is an object, so a method for OBJECT --
+;;; a LAMBDA operation's, or one in OBJECT's table -- serves every type,
+;;; an abstract one such as INTEGER, below no OBJECT, as much as any.
+;;; Those were reported only for subtypes of OBJECT, and a method found
+;;; came back as its table entry, not #t (LIB-31).
 (define (has-method? typ op)
   (let ((it (%get-an-ivar operation op 'lambda?)))
-    (and (not (eq? it 0))
-	 (or (and it (subtype? typ object))
-	     (really-has-method? typ op)))))
+    (cond ((eq? it 0) #f)
+	  (it #t)
+	  ((or (really-has-method? typ op)
+	       (really-has-method? object op))
+	   #t)
+	  (else #f))))
 
 
 (define-instance really-has-method? operation)

@@ -20,7 +20,11 @@
 ;;; How to print integers.  Lets try to be fast out there...
 
 
+;;; Anything else used to make whatever character it came to: 36 gave
+;;; #\[ (LIB-31).
 (define (digit->char x)
+  (unless (and (fixnum? x) (<= 0 x) (< x 36))
+    (error "~S is not the value of a digit, from 0 to 35." x))
   (%fixnum->character
    (+ x (if (< x 10)
 	    (#^number #\0)

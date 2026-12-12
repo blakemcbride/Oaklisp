@@ -320,7 +320,9 @@ execution of an operation.
 
 \sform{trace-variable-in}{global-var}
 \doc{Puts a trace on the operation stored in \emph{global-var}, causing
-a message to be printed every time the operation is called.}
+a message to be printed every time the operation is called.  The
+messages, made by \df{encapsulate-in} and its kin below, call the
+operation by the variable's name.}
 
 \sform{trace-variable-out}{global-var}
 \doc{Puts a trace on the operation stored in \emph{global-var}, causing
@@ -332,19 +334,21 @@ a message to be printed every time a call to the operation returns.}
 \doc{Removes the trace from \emph{global-var}.}
 
 % src: trace.oak:75
-\op{encapsulate-in}{operation}
+\op{encapsulate-in}{operation $[$name$]$}
 % src: trace.oak:79
-\op{encapsulate-out}{operation}
+\op{encapsulate-out}{operation $[$name$]$}
 % src: trace.oak:83
-\op{encapsulate-in-out}{operation}
+\op{encapsulate-in-out}{operation $[$name$]$}
 \doc{Each returns a new operation that calls \emph{operation} with the
 same arguments and returns its value, printing on \df{standard-error}
-\texttt{Enter} \emph{operation} \texttt{with} \emph{arguments} before
-the call (the \texttt{-in} forms), \texttt{Exit} \emph{operation}
-\texttt{with} \emph{value}\texttt{.} after it (the \texttt{-out}
-forms), or both.  The new operation's \df{setter} and \df{locater} are
-those of \emph{operation}, and it prints as \texttt{\#<Traced
-\ldots>}.  \df{trace-variable-in} and its kin are built on these.}
+\texttt{Enter} \emph{operation} \texttt{with}
+\emph{arguments}\texttt{.} before the call (the \texttt{-in} forms),
+\texttt{Exit} \emph{operation} \texttt{with} \emph{value}\texttt{.}
+after it (the \texttt{-out} forms), or both.  The messages call the
+operation \emph{name} if it is given.  The new operation's \df{setter}
+and \df{locater} are those of \emph{operation}, and it prints as
+\texttt{\#<Traced \ldots>}.  \df{trace-variable-in} and its kin are
+built on these, giving the variable's name.}
 
 % src: trace.oak:39
 \lo{real-op}{operation}
@@ -358,6 +362,11 @@ those of \emph{operation}, and it prints as \texttt{\#<Traced
            ;   Enter #<Op SQ ...> with (3).
            ;   Exit #<Op SQ ...> with 9.
 (eq? (real-op (encapsulate-in tsq)) sq)       ; => #t
+(define (cube x) (* x x x))
+(trace-variable-in cube)
+(cube 2)   ; => 8, printing on standard-error:
+           ;   Enter CUBE with (2).
+(untrace-variable cube)
 \end{verbatim}
 
 

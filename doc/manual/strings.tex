@@ -18,8 +18,8 @@ string streams of Chapter~\ref{io}.
 \op{make-string}{length $[$character$]$}
 \doc{A new string of \emph{length} characters, each \emph{character},
 or the character of code 0 when it is omitted.  A negative
-\emph{length}, or a \emph{character} that is not a character, is an
-error.}
+\emph{length}, a \emph{character} that is not a character, or a
+further argument is an error.}
 
 % src: strings.oak:201
 \op{upcase}{object}
@@ -55,15 +55,15 @@ the letters from \texttt{a} or \texttt{A} on.  \evto{(digit?\
 % src: read-token.oak:263
 \op{digit-value}{character}
 \doc{The value of the digit \emph{character}: 0--9 for
-\texttt{0}--\texttt{9}, 10--35 for the letters of either case.  It
-does no checking: any other character gives a meaningless number, so
-test with \df{digit?} first.}
+\texttt{0}--\texttt{9}, 10--35 for the letters of either case.  Any
+other character is an error.  It takes no radix: \df{digit?} tells
+whether a character is a digit in a given one.}
 
 % src: print-integer.oak:23
 \op{digit->char}{n}
 \doc{The digit character for \emph{n} from 0 to 35, upper case for 10
-and above: \evto{(digit->char 11)}{\#\textbackslash{}B}.  No range
-check is made.}
+and above: \evto{(digit->char 11)}{\#\textbackslash{}B}.  Any other
+\emph{n} is an error.}
 
 % src: subtypes.oak:67
 \op{graphic?}{character}

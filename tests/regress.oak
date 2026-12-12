@@ -990,3 +990,36 @@
 	     (rg-caught (lambda () (let ((l (list 1 2 3)))
 				     (set! (head l 1) '(z))))))
        '(#t caught))
+
+;;; LIB-31: lesser.  FACTOR, IOTA and IOTA0 took fractions; DIGIT-VALUE
+;;; and DIGIT->CHAR made something of anything; MAKE-STRING ignored
+;;; arguments after the fill character; HAS-METHOD? missed a method
+;;; for OBJECT on an abstract type and answered a table entry for #t;
+;;; the trace forms' messages had no name for a DEFINEd operation, and
+;;; ENCAPSULATE-IN's no final period.
+(define (rg-lib31-id x) x)
+(define (rg-lib31-traced x) (+ x 1))
+(define (rg-lib31-trace-message)
+  (let ((old standard-error) (s (make string-output-stream)))
+    (set! standard-error s)
+    (trace-variable-in rg-lib31-traced)
+    (rg-lib31-traced 1)
+    (untrace-variable rg-lib31-traced)
+    (rg-lib31-traced 1)
+    (set! standard-error old)
+    (#^string s)))
+(check "LIB-31 lesser"
+       (list (map (lambda (thunk) (rg-caught thunk))
+		  (list (lambda () (factor (rg-lib31-id 1/2)))
+			(lambda () (iota (rg-lib31-id 5/2)))
+			(lambda () (iota0 (rg-lib31-id 5/2)))
+			(lambda () (digit-value (rg-lib31-id #\+)))
+			(lambda () (digit->char (rg-lib31-id 36)))
+			(lambda () (make-string 2 #\a (rg-lib31-id #\b)))
+			(lambda () (digit-value (rg-lib31-id #\z)))))
+	     (has-method? integer (lambda (x) x))
+	     (has-method? cons-pair car)
+	     (rg-lib31-trace-message))
+       '((caught caught caught caught caught caught returned) #t #t
+	 "Enter RG-LIB31-TRACED with (1).
+"))

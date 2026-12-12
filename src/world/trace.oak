@@ -21,7 +21,13 @@
 ;;; by encapsulating operations and setting the new capsule back into the
 ;;; variable where the original came from.
 
-(define-instance encapsulated-operation type '(the-real-op) (list operation))
+;;; NAME is what the trace messages call the operation: the variable's
+;;; name, given by the TRACE-VARIABLE forms, or #f for the operation
+;;; itself.  The operation alone, a DEFINEd one at least, printed with
+;;; no name, since the variable that names it holds the capsule (LIB-31).
+
+(define-instance encapsulated-operation type '(the-real-op name)
+  (list operation))
 
 (add-method (setter (encapsulated-operation the-real-op) self)
   (setter the-real-op))
@@ -29,12 +35,24 @@
 (add-method (locater (encapsulated-operation the-real-op) self)
   (locater the-real-op))
 
-(add-method (print (encapsulated-operation the-real-op) self stream)
-  (format stream "#<Traced ~S>" (real-op self)))
+(add-method (print (encapsulated-operation the-real-op name) self stream)
+  (format stream "#<Traced ~S>" (or name (real-op self))))
 
-(add-method (initialize (encapsulated-operation the-real-op) self op)
+(add-method (initialize (encapsulated-operation the-real-op name)
+			self op label)
   (set! the-real-op op)
+  (set! name label)
   self)
+
+(define-instance trace-label operation)
+
+(add-method (trace-label (encapsulated-operation the-real-op name) self)
+  (or name the-real-op))
+
+(define-instance traced-op operation)
+
+(add-method (traced-op (encapsulated-operation the-real-op) self)
+  the-real-op)
 
 (define-instance real-op locatable-operation)
 
@@ -48,52 +66,57 @@
   self)
 
 ;;; Some listification targets, to avoid making a lambda every time.
+;;; Each is given the capsule and the arguments.  (The Enter message of
+;;; ENCAPSULATE-IN lacked the final period the others have.)
 
 (define (in-message args)
-  (let ((op (car args))
+  (let ((capsule (car args))
 	(args (cdr args)))
-    (format standard-error "~&Enter ~A with ~A~%" op args)
-    (apply op args)))
+    (format standard-error "~&Enter ~A with ~A.~%" (trace-label capsule) args)
+    (apply (traced-op capsule) args)))
 
 (define (out-message args)
-  (let ((op (car args))
+  (let ((capsule (car args))
 	(args (cdr args)))
-    (let ((ans (apply op args)))
-      (format standard-error "~&Exit ~A with ~A.~%" op ans)
+    (let ((ans (apply (traced-op capsule) args)))
+      (format standard-error "~&Exit ~A with ~A.~%" (trace-label capsule) ans)
       ans)))
 
 (define (in-out-message args)
-  (let ((op (car args))
+  (let ((capsule (car args))
 	(args (cdr args)))
-    (format standard-error "~&Enter ~A with ~A.~%" op args)
-    (let ((ans (apply op args)))
-      (format standard-error "~&Exit ~A with ~A.~%" op ans)
+    (format standard-error "~&Enter ~A with ~A.~%" (trace-label capsule) args)
+    (let ((ans (apply (traced-op capsule) args)))
+      (format standard-error "~&Exit ~A with ~A.~%" (trace-label capsule) ans)
       ans)))
 
-;;; The encapsulation operators.
+;;; The encapsulation operators.  NAME, if given, is what the messages
+;;; call the operation.
 
-(define (encapsulate-in op)
-  (add-method ((make encapsulated-operation op) (object) . args)
-    (listify-args in-message op . args)))
+(define (encapsulate op name message)
+  (let ((capsule (make encapsulated-operation op name)))
+    (add-method (capsule (object) . args)
+      (listify-args message capsule . args))))
 
-(define (encapsulate-out op)
-  (add-method ((make encapsulated-operation op) (object) . args)
-    (listify-args out-message op . args)))
+(define (encapsulate-in op . name)
+  (encapsulate op (if (null? name) #f (car name)) in-message))
 
-(define (encapsulate-in-out op)
-  (add-method ((make encapsulated-operation op) (object) . args)
-    (listify-args in-out-message op . args)))
+(define (encapsulate-out op . name)
+  (encapsulate op (if (null? name) #f (car name)) out-message))
+
+(define (encapsulate-in-out op . name)
+  (encapsulate op (if (null? name) #f (car name)) in-out-message))
 
 ;;; A miniature interface.
 
 (define-syntax (trace-variable-in v)
-  `(set! ,v (encapsulate-in (real-op ,v))))
+  `(set! ,v (encapsulate-in (real-op ,v) ',v)))
 
 (define-syntax (trace-variable-out v)
-  `(set! ,v (encapsulate-out (real-op ,v))))
+  `(set! ,v (encapsulate-out (real-op ,v) ',v)))
 
 (define-syntax (trace-variable-in-out v)
-  `(set! ,v (encapsulate-in-out (real-op ,v))))
+  `(set! ,v (encapsulate-in-out (real-op ,v) ',v)))
 
 (define-syntax (untrace-variable v)
   `(set! ,v (real-op ,v)))

@@ -52,19 +52,19 @@ problem and allowing procedures to share state in a controlled manner.
 \op{has-method?}{type operation}
 \doc{Whether instances of \emph{type} have a method for
 \emph{operation}, defined for \emph{type} itself or inherited from one
-of its supertypes.  The result is a true value (not always \df{\#t})
-or \df{\#f}.  Only method tables are searched, so \texttt{(has-method?
-pair car)} is false, although \df{car} works on every pair, because
-\df{car}'s method is for \df{cons-pair}.  An operation made by
-\df{lambda} or \df{define} has one method, for \df{object}, and is
-reported for \emph{type} if \emph{type} is a subtype of \df{object},
-which an abstract type such as \df{integer} is not.}
+of its supertypes, or for \df{object}, which every instance is: \df{\#t}
+or \df{\#f}.  So an operation made by \df{lambda} or \df{define},
+whose one method is for \df{object}, is reported for every type,
+abstract types such as \df{integer} included, though they are not
+subtypes of \df{object}.  Only method tables are searched, so
+\texttt{(has-method? pair car)} is false, although \df{car} works on
+every pair, because \df{car}'s method is for \df{cons-pair}.}
 \begin{verbatim}
 (has-method? pair car)          ; => #f
-(has-method? cons-pair car)     ; => a true value
+(has-method? cons-pair car)     ; => #t
 (define (sq x) (* x x))
 (has-method? fixnum sq)         ; => #t
-(has-method? integer sq)        ; => #f
+(has-method? integer sq)        ; => #t
 \end{verbatim}
 
 \section{Scoping}

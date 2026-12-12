@@ -42,7 +42,10 @@
 ;;; smuggled into the last factor.
 
 (define (factor n)
-  (cond ((zero? n)
+  (cond ((not (integer? n))
+	 ;; (factor 1/2) was (1/2) (LIB-31).
+	 (error "FACTOR of ~S, which is not an integer." n))
+	((zero? n)
 	 (error "FACTOR of 0, which has no factorization."))
 	((negative? n) (cons -1 (factor (- n))))
 	(else

@@ -26,13 +26,20 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
+;;; A fraction made a list of fractions: (iota 5/2) was (3/2 5/2)
+;;; (LIB-31).
+
 (define (iota n)
+  (unless (integer? n)
+    (error "IOTA of ~S, which is not an integer." n))
   (when (negative? n)
     (error "IOTA of the negative count ~S." n))
   (iterate step ((i n)(l '()))
     (if (< i 1) l (step (- i 1) (cons i l)))))
 
 (define (iota0 n)
+  (unless (integer? n)
+    (error "IOTA0 of ~S, which is not an integer." n))
   (when (negative? n)
     (error "IOTA0 of the negative count ~S." n))
   (iterate step ((i (- n 1)) (l '()))

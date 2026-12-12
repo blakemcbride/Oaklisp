@@ -240,13 +240,14 @@ needed.}
 % src: list.oak:29
 \op{iota}{n}
 \doc{The list \texttt{(1 2 \ldots{} \emph{n})} for a non-negative
-integer \emph{n}; \texttt{()} when \emph{n} is 0.  A negative \emph{n}
-is an error.}
+integer \emph{n}; \texttt{()} when \emph{n} is 0.  It is an error if
+\emph{n} is negative or not an integer.}
 
 % src: list.oak:35
 \op{iota0}{n}
 \doc{The list \texttt{(0 1 \ldots{} \emph{n}-1)}: \evto{(iota0
-5)}{(0 1 2 3 4)}.  A negative \emph{n} is an error.}
+5)}{(0 1 2 3 4)}.  It is an error if \emph{n} is negative or not an
+integer.}
 
 % src: list.oak:42
 \op{splice}{lists}

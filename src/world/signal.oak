@@ -105,8 +105,7 @@
 
 (define-instance invoke-debugger operation)
 
-;;; Write a description of the error to the given stream.  Return the
-;;; description as a string if passed nil.
+;;; Write a description of the error to the given stream.
 
 (define-instance report operation)
 
