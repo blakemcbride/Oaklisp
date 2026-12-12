@@ -1,0 +1,495 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+
+\chapter{Dynamic State} \label{dynamic}
+
+As Steele and Sussman pointed out in \emph{The Art of the Interpreter},
+dynamic scoping provides the most natural decomposition of state in
+certain situations.  This chapter describes the Oaklisp facilities for
+creating and manipulating state that has dynamic extent.
+
+
+\section{Fluid Variables}
+
+\discuss{To avoid the problems that arise when fluid variables are
+integrated with the lexical environment, Oaklisp fluid variables have
+been placed in a completely separate dynamic environment.  Fluid
+variables don't even look like lexical variables, since they can only
+be referenced using the \df{fluid} special form.  The mechanism for
+creating fluid variables is \df{bind}, which syntactically resembles
+\df{let}.}
+
+\sform{bind}{\lpar\lpar\texttt{fluid} var$_1$\rpar
+val$_1$\rpar\ldots\lpar\lpar\texttt{fluid} var$_n$ val$_n$\rpar\dt body}
+\doc{Evaluates \emph{body} in a dynamic environment where the $n$ symbols
+are bound to the $n$ values.}
+
+\sform{fluid}{symbol}
+\doc{Returns the value of the fluid variable \emph{symbol}.  Even
+though \df{fluid} is a special form, it is settable, so \texttt{(set!
+(fluid \emph{symbol}) \emph{value})} changes the value of the fluid
+variable \emph{symbol} to \emph{value}.  It is usually written
+\texttt{\#*\emph{symbol}}: \texttt{\#*print-length} reads as
+\texttt{(fluid print-length)}.  The reader will also read \texttt{foo}
+preceded by a control-v character as \texttt{(fluid foo)}; this was
+motivated by the fact that control-v prints as $\bullet$ on both
+Macintosh$^{\mbox{tm}}$ and Symbolics computers.}
+
+
+\section{Non-local Exits} \label{sec:nonlocal}
+
+\discuss{Most Lisp dialects include some sort of \df{catch} facility
+for performing non-local exits.  Oaklisp provides two facilities at
+varying points on the generality vs.\ cost spectrum.}
+
+\op{call-with-current-continuation}{operation}
+\doc{Calls \emph{operation} with one argument, the current
+continuation.  The synonym \df{call/cc} is provided for those who feel
+that \df{call-with-current-continuation} is excessively verbose.}
+
+\index{\texttt{call/cc}|see \texttt{call-with-current-continuation}}
+
+% src: continuation.oak:23
+\ty{continuation}
+\doc{The type of the saved stack state that \df{call/cc} captures.
+What \df{call/cc} passes to its argument is an ordinary operation
+closed over such an object, not an instance of \df{continuation}.}
+
+\sform{catch}{variable \dt body}
+\doc{\emph{variable} is lexically bound to an escape operation that
+may be called from anywhere within \emph{body}'s dynamic extent. If
+\emph{variable} is not called, \df{catch} yields the value of
+\emph{body}.  This is implemented in such a way that \emph{body} is called
+tail recursively.  Calling \emph{variable} once \emph{body} has been
+left, or from another process, is an error.}
+
+\sform{native-catch}{variable \dt body}
+\doc{\emph{variable} is lexically bound to an escape tag that
+may be thrown from anywhere within \emph{body}'s dynamic extent. If
+\emph{variable} is not thrown to, \df{native-catch} yields the value of
+\emph{body}.  This is implemented in such a way that \emph{body} is
+called tail recursively.}
+
+\op{throw}{tag value}
+\doc{Causes execution to resume at the point specified by \emph{tag}.
+This point is always a \df{native-catch} expression, which immediately
+yields \emph{value}.  Cleanup actions specified with \df{wind-protect}
+are performed while the stack is being unwound.  It is an error, and
+nothing is unwound, if the body of the \df{native-catch} has been left,
+or if \emph{tag} is another process's.}
+
+\sform{wind-protect}{before form after}
+\doc{\macdef{} {(dynamic-wind (lambda () \emph{before}) (lambda ()
+\emph{form}) (lambda () \emph{after}))}}
+
+\sform{funny-wind-protect}{before abnormal-before form after abnormal-after}
+\doc{A \df{wind-protect} evaluates \emph{before}, \emph{form}, and \emph{after},
+returning the value of \emph{form}.  If \emph{form} is entered or exited
+abnormally (due to \df{call/cc} or \df{catch}) the \emph{before} and
+\emph{after} forms, respectively, are automatically executed.
+\df{funny-wind-protect} is the same except that different guard forms
+are evaluated depending on whether the dynamic context is entered or
+exited normally or abnormally.}
+
+\op{dynamic-wind}{before-op main-op after-op}
+\doc{Calls the operation \emph{before-op}, calls the operation
+\emph{main-op}, calls the operation \emph{after-op}, and returns the value
+returned by \emph{main-op}.  If \emph{main-op} is exited abnormally,
+\emph{after-op} is called automatically on the way out.  Similarly, if
+\emph{main-op} is entered abnormally, \emph{before-op} is called
+automatically on the way in.}
+
+% \sform{unwind-protect}{form \dt unwind-forms}
+% \doc{Acts like \df{block}, except that the \emph{unwind-forms} are
+% guaranteed to execute even if a throw occurs out of \emph{form}.  This
+% construct is implemented tail-recursively, and there is no restriction on
+% throws from the \emph{unwind-forms}.}
+%
+% \sform{unwind-protect0}{form \dt unwind-forms}
+% \doc{Acts like \df{unwind-protect}, except that it yields
+% the value of \emph{form}, and does not permit a tail-recursive
+% implementation.}
+
+
+
+\section{Error Resolution} \label{errors}
+
+\discuss{\textbf{Note:} the error system is not stable, and will
+probably evolve towards the Common Lisp error system, which has a
+number of good ideas.}
+
+Programs interact with the error system in three ways: they signal
+various sorts of errors (typically throwing the user into the
+debugger), they provide restart handlers that the user can invoke
+(using \df{ret}) to escape from the debugger, and they provide
+handlers to be invoked when various types of errors occur.
+
+
+\subsection{Signaling Errors}
+
+Errors are signalled using the following operations.
+
+\op{warning}{format-string \dt format-args}
+\doc{Prints out the message specified by \emph{format-string} and
+\emph{format-args} and continues execution.}
+
+\op{error}{format-string \dt format-args}
+\doc{This signals \df{generic-fatal-error}, which normally has the
+effect of printing out the error message specified by
+\emph{format-string} and \emph{format-args} and dumping the user into a
+subordinate read-eval-print loop.}
+
+\op{cerror}{continue-string format-string \dt format-args}
+\doc{This signals \df{generic-proceedable-error}, which normally has
+the effect of printing the error message specified by
+\emph{format-string} and \emph{format-args} and dumping the user into a
+subordinate read-eval-print loop in which there is a restart handler
+that continues the computation by returning a user specified value
+from \df{cerror}.  \emph{Continue-string} is the text associated with
+this handler when it is listed as an option by the subordinate
+evaluator.}
+
+
+% src: signal.oak:193
+\op{signal}{type \dt args}
+\doc{Makes a condition, \texttt{(make \emph{type} \dt \emph{args})},
+and finds the innermost handler bound (by \df{bind-error-handler} or
+\df{catch-errors}) for \emph{type} or a supertype of it, and calls it
+on the condition, returning what it returns.  If there is none,
+\df{signal} returns \df{\#f}; the outermost handlers, for
+\df{general-error}, invoke the debugger.  \df{error} and \df{cerror}
+are \df{signal} of \df{generic-fatal-error} and
+\df{generic-proceedable-error}.  For a semaphore, \df{signal} is the
+operation described under \df{semaphore}.}
+\begin{verbatim}
+(define-instance my-err type '(what) (list general-error object))
+(add-method (initialize (my-err what) self w)
+  (set! what w)
+  (^super general-error initialize self))
+(add-method (report (my-err what) self s)
+  (format s "my-err about ~S.~%" what))
+(catch-errors (my-err (lambda (e) 'handled)) (signal my-err 'foo))
+                                              ; => handled
+\end{verbatim}
+
+\subsection{Restart Handlers}
+
+There are two special forms that programs can use to define more
+complex restart handlers than just returning from the call to
+\df{cerror}.  The simpler of the two is \df{error-return}, which is
+similar to \df{catch} in that it can be forced to return a value
+before its body has been fully evaluated.  This form is used in the
+definition of \df{cerror}.
+
+\mc{error-return}{string \dt body}
+\doc{Evaluates \emph{body} in a dynamic context in which a restart
+handler is available that can force the form to return.  The handler
+is identified by \emph{string} in the list of choices the debugger
+presents to the user.  If the handler is invoked by calling \df{ret}
+with an argument in addition to the handler number, the
+\df{error-return} form returns this value; otherwise it
+returns \df{\#f}.  If no error occurs, \df{error-return} yields
+the value of \emph{body}.}
+
+The second special form acts just like a \df{let} unless an error
+occurs, in which case an error handler is available that re-executes
+the body of the form after (possibly) rebinding the lexical variables
+specified at the top of the form.
+
+\mc{error-restart}{string \texttt{((}var$_0$
+val$_0$\texttt{)}\ldots\texttt{)} \dt body}
+\doc{Evaluates \emph{body} in a dynamic context in which a restart handler
+is available that can force the re-evaluation of the body with new
+values for \emph{var$_0$ \ldots}.  These new values are specified as
+additional arguments to \df{ret}.  If there are not enough arguments
+to \df{ret}, the remaining variables are left at their previous
+values.  The handler is identified by \emph{string} in the list of
+choices printed by the debugger.  If no error occurs,
+\df{error-restart} yields the value of \emph{body}.}
+
+
+% src: error2.oak:73
+\op{show-handlers}{}
+\doc{Prints \texttt{Active handlers:} and then the restart handlers in
+effect, one per line, numbered as \df{ret} takes them, the outermost
+being 0.  This is the list the debugger prints on entry.  The value is
+unspecified.}
+\begin{verbatim}
+(error-return "Return a value." (show-handlers))
+; prints, when no other restart handler is in effect:
+;   Active handlers:
+;   0: Return a value.
+\end{verbatim}
+
+\subsection{Error Handlers}
+
+Oaklisp uses its type system to govern the resolution of errors.  The
+top-level environment contains a hierarchy of types which
+characterizes every error that can occur.  When an error condition
+arises, the appropriate type is instantiated, and an error resolution
+operation is performed on the new object.  This operation is performed
+by a method that deals with the error in a manner consistent with its
+type.
+
+There are clearly better ways of dealing with some errors than
+invoking the debugger.  A variety of methods have been written to deal
+with the most common errors.  For example, there are \df{proceed}
+methods for simple arithmetic traps which substitute a program
+specified value for that of the failed computation.  The use of
+\df{proceed} and other error resolution operations is prescribed by
+the following special form.
+
+\mc{bind-error-handler}
+{\lpar err op\rpar\dt body}
+\doc{Evaluates \emph{body} in a dynamic environment where the error
+type \emph{err} has been associated with the error resolution
+operation \emph{op}; nest the forms to handle several types.  When an error occurs, the current list of condition
+bindings is searched to find an operation to perform.  An operation
+associated with a supertype of the actual error type will be selected
+if it is encountered on the list, and its value is returned from the
+call that signaled the error.  If no operation is found, an error (a
+\df{general-error}) invokes the debugger, and any other condition is
+ignored: \df{signal} returns \df{\#f}.}
+
+
+\subsection{Catching Errors} \label{sec:catch-errors}
+
+% src: error3.oak:56
+\mc{catch-errors}{\lpar error-type $[$error-op $[$value-op$]]$\rpar \dt body}
+\doc{Evaluates \emph{body} and returns its value, unless a condition of
+type \emph{error-type} (or a subtype) is signaled during it, in which
+case the body is abandoned and \df{catch-errors} returns \df{\#f}, or,
+if \emph{error-op} is given, the result of calling it on the condition
+object.  If \emph{value-op} is given, the value of a body that
+completes is passed to it and its result returned instead.  Both
+operations are called after the handler this form installs is gone, so
+an error in either is not caught here, and \df{proceed} on the
+condition can no longer resume the body: it just returns its value.}
+\begin{verbatim}
+(catch-errors (general-error) (error "boom"))           ; => #f
+(catch-errors (general-error (lambda (e) 'caught))
+  (car 5))                                              ; => caught
+(catch-errors (general-error (lambda (e) 'err)
+                             (lambda (v) (list 'ok v)))
+  42)                                                   ; => (ok 42)
+\end{verbatim}
+To get an error's message as a string:
+\begin{verbatim}
+(define (message-of thunk)
+  (catch-errors (general-error
+                 (lambda (e)
+                   (let ((s (make string-output-stream)))
+                     (report e s)
+                     (#^string s))))
+    (thunk) #f))
+(message-of (lambda () (error "x is ~A" 1)))            ; => "x is 1"
+\end{verbatim}
+
+\subsection{Operations on Errors}
+
+There are a number of operations that can be invoked on error objects
+in error handlers.
+
+\op{report}{error stream}
+\doc{Instructs \emph{error} to print a descriptive message to
+\emph{stream}.}
+
+\op{invoke-debugger}{error}
+\doc{This is the default error resolution operation. It is performed
+on all errors unless it is explicitly overridden.}
+
+\op{proceed}{error value}
+\doc{Continues from \emph{error}, a \df{proceedable-error}, making the
+\df{signal} that signaled it return \emph{value}.  What that means
+depends on the type of error: a call that found no method returns
+\emph{value}, and a failed attempt to open a file tries the file named
+\emph{value} instead.  Other errors have no \df{proceed} method.}
+
+\op{remember-context}{error after-operation}
+\doc{Instructs \emph{error} to salt away the current continuation and
+then call \emph{after-operation}, which should never return.}
+
+\op{invoke-in-error-context}{error operation}
+\doc{Invokes \emph{operation} on \emph{error} after moving back to the
+context of the error if its been salted away.}
+
+
+\subsection{Error Types}
+
+There are a plethora of error types defined in Oaklisp.  The condition types exported to programs form this hierarchy (a type
+with two supertypes is shown under its first, its second in
+parentheses):
+\begin{verbatim}
+condition
+  general-error
+    generic-fatal-error              signaled by error
+    proceedable-error                (proceedable-mixin)
+      generic-proceedable-error      signaled by cerror
+      operation-not-found
+      nargs-error
+      proceedable-fs-error           (fs-error)
+        error-opening
+          error-opening-read
+          error-opening-write
+          error-opening-append
+        error-changing-directory
+      proceedable-read-error         (read-error)
+    fs-error
+    read-error
+      unexpected-eof
+  proceedable-condition              (proceedable-mixin)
+\end{verbatim}
+\df{proceed} has a method only for \df{proceedable-error}, taking one
+value, which \df{signal} returns to the code that signaled the error.
+
+\ty{general-error}
+\doc{The type of errors, a subtype of \df{condition}.  An operation
+defined for \df{general-error} can be used to resolve any error, and
+one nobody handles invokes the debugger.}
+
+\ty{generic-fatal-error}
+\doc{Signaled by \df{error}.}
+
+\makin{proceedable-error}{message}
+\doc{Uses \emph{message} in composing its
+report.}
+
+\ty{generic-proceedable-error}
+\doc{Signaled by \df{cerror}.}
+
+\ty{error-opening}
+\doc{Various subtypes of this are signaled when various types of error
+while opening files occur.}
+
+\ty{read-error}
+\doc{Subtypes of this are signaled when \df{read} sees malformed or
+truncated input.}
+
+\ty{unexpected-eof}
+\doc{This subtype of \df{read-error} is signaled when the reader comes
+to the end of a file unexpectedly.}
+
+% src: signal.oak:35
+\ty{condition}
+\doc{The top of the hierarchy of objects \df{signal} handles.
+\df{general-error} is its subtype for errors; other conditions, such
+as the one signaled by an interrupt from the keyboard, are not errors,
+so a handler for \df{general-error} does not see them, and one for
+\df{condition} does.  A condition that is not a \df{general-error} and
+that no handler takes is ignored: \df{signal} returns \df{\#f}.}
+\begin{verbatim}
+(define-instance my-cond type '() (list condition object))
+(signal my-cond)                                        ; => #f
+(catch-errors (my-cond (lambda (e) 'got)) (signal my-cond) 'not)
+                                                        ; => got
+\end{verbatim}
+
+% src: signal.oak:46
+\ty{proceedable-mixin}
+\doc{Mixed into a condition type, gives its instances a \emph{message},
+the first argument of \df{make} after the type.  The debugger, entered
+on such a condition, offers a restart handler named by the message
+that returns the value given to \df{ret} from the \df{signal}.}
+
+% src: signal.oak:65
+\makin{proceedable-condition}{message}
+\doc{A condition that is not an error, made with a \emph{message}
+(see \df{proceedable-mixin}); the keyboard interrupt is one.  Like any
+condition that is not a \df{general-error}, it is ignored when
+signaled unless a handler takes it.  \df{proceed} has no method for
+it.}
+
+% src: file-errors.oak:24
+\ty{fs-error}
+\doc{Errors of the file system; a subtype of \df{general-error}.}
+
+% src: file-errors.oak:26
+\ty{proceedable-fs-error}
+\doc{File-system errors that can be proceeded from: a subtype of
+\df{proceedable-error} and \df{fs-error}.}
+
+% src: file-errors.oak:31
+\ty{error-opening-read}
+% src: file-errors.oak:32
+\ty{error-opening-write}
+% src: file-errors.oak:33
+\ty{error-opening-append}
+\doc{Subtypes of \df{error-opening}, signaled when a file cannot be
+opened by \df{open-input-file}, \df{open-output-file} and
+\df{open-output-file-append} respectively (and so by
+\df{with-open-file}).  The report is \texttt{Unable to open
+"\emph{name}" for READ access.} (\texttt{WRITE}, \texttt{APPEND}).
+Proceeding with a file name opens that file instead; the debugger's
+handler is \texttt{Supply a file to READ instead (none to retry
+"\emph{name}").}}
+\begin{verbatim}
+(bind-error-handler
+    (error-opening-read (lambda (e) (proceed e "existing-file")))
+  (open-input-file "missing-file"))      ; opens existing-file
+\end{verbatim}
+
+% src: file-errors.oak:55
+\ty{error-changing-directory}
+\doc{A \df{proceedable-fs-error}, signaled by \texttt{(set! (cwd)
+\emph{directory})} when \emph{directory} cannot be made the working
+directory.  The report is \texttt{Unable to change to directory
+"\emph{directory}".}  Proceeding with another directory name tries
+that one.}
+
+% src: reader-errors.oak:24
+\ty{proceedable-read-error}
+\doc{The read errors that can be proceeded from, a subtype of
+\df{proceedable-error} and \df{read-error}: a stray \texttt{)}, a
+misplaced dot, an unknown \texttt{\#} construct and the like.
+Proceeding from a stray \texttt{)} goes on reading after it.}
+\begin{verbatim}
+(bind-error-handler (proceedable-read-error (lambda (e) (proceed e #f)))
+  (read (make string-input-stream ") 5")))              ; => 5
+\end{verbatim}
+
+% src: signal.oak:267
+\ty{operation-not-found}
+\doc{A \df{proceedable-error}, signaled when an operation has no
+method for its arguments.  The report is \texttt{no method for}
+\emph{operation} \texttt{with} \emph{n} \texttt{args:}
+\emph{arguments}.  Proceeding with a value returns it from the failed
+call; the debugger also offers to retry the call.}
+\begin{verbatim}
+(bind-error-handler (operation-not-found (lambda (e) (proceed e 'none)))
+  (list 'got (car 5)))                                  ; => (got none)
+\end{verbatim}
+
+% src: signal.oak:337
+\ty{nargs-error}
+\doc{A \df{proceedable-error}, signaled when an operation is called
+with the wrong number of arguments.  The report is \emph{n}
+\texttt{argument(s) required by} \emph{operation}\texttt{,} \emph{m}
+\texttt{received:} \emph{arguments}.  Proceeding with a value returns
+it from the call; the debugger also offers to retry it.  (A wrong
+number of arguments to an open-coded operation, or to a \df{lambda}
+written in place, is found by the compiler instead.)}
+
+\discuss{\textbf{Work for idle hands:} Many types of errors have yet to
+be implemented.  For example, domain errors in arithmetic functions
+generally call \df{error} rather than signaling some special variety
+of error, template mismatch in the \df{destructure*} macro should
+signal some special type of error rather than calling \df{cerror},
+etc.  Basically, most calls to \df{error} and \df{cerror} in system
+level code should be replaced with \df{signal}, and appropriate
+ideosyncratic types of errors should be defined, thereby giving users
+more precise control over what types of system level errors to
+handle.}

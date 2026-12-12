@@ -1,0 +1,177 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+\chapter{Errors and Escapes} \label{tut-errors}
+
+Chapter~\ref{tut-start} showed what an error does at the terminal: it
+stops the computation and starts a debugger loop inside it.  This
+chapter is about what a program can do: signal errors of its own,
+catch errors and go on, clean up whatever way it is left, and escape
+from the middle of a computation.
+
+\section{Signaling Errors}
+
+\df{error} signals an error.  Its arguments are those of \df{format}
+after the stream: a control string and the values it uses.
+\begin{verbatim}
+(define (check-positive n)
+  (if (negative? n)
+      (error "~S is negative." n)
+      n))
+
+> (check-positive -3)
+
+Error: -3 is negative.
+Oaklisp evaluation loop.
+  Active handlers:
+  0: Return to top level.
+  1: Return to debugger level 1.
+>>
+\end{verbatim}
+\df{warning} writes a message the same way, to \df{standard-error},
+and goes on.  \df{cerror}
+signals an error that can be continued: its debugger loop has a
+handler, described by \df{cerror}'s first argument, that makes the call
+of \df{cerror} return a value given to \df{ret}.
+
+\section{Catching Errors}
+
+Every error is an object, of a type that says what went wrong.  The
+types form a hierarchy with \df{general-error} at the top.
+\df{catch-errors} evaluates a body, and if an error of the type it
+names happens, abandons the body and calls a function with the error
+object instead; its value is then the value of the \texttt{catch-errors}:
+\begin{verbatim}
+(define (safe-divide a b)
+  (catch-errors (general-error
+                 (lambda (err) 'undefined))
+    (/ a b)))
+
+> (list (safe-divide 10 4) (safe-divide 1 0))
+(5/2 UNDEFINED)
+\end{verbatim}
+Without the function, \texttt{catch-errors} returns false when an error
+is caught.  \df{report} writes an error's message to a stream, so a
+program can keep the message:
+\begin{verbatim}
+(define (error-message thunk)
+  (catch-errors (general-error
+                 (lambda (err)
+                   (let ((s (make string-output-stream)))
+                     (report err s)
+                     (#^string s))))
+    (thunk)))
+
+> (error-message (lambda () (check-positive -3)))
+"-3 is negative."
+\end{verbatim}
+A \df{string-output-stream} collects what is written to it, and the
+string coercer returns what it has collected.
+
+Naming a more specific type catches only errors of that type and its
+subtypes, and lets the others go on to the debugger.  Failing to open
+a file signals a subtype of \df{error-opening}:
+\begin{verbatim}
+> (catch-errors (error-opening (lambda (err) 'no-file))
+    (open-input-file "/no/such/file"))
+NO-FILE
+\end{verbatim}
+\df{get-type} tells which type an error is:
+\texttt{error} signals \df{generic-fatal-error}, a missing method
+\df{operation-not-found}, and failing to open a file for reading
+\df{error-opening-read}.
+
+\section{Handling Errors in Place}
+
+\df{catch-errors} abandons the computation that failed.
+\df{bind-error-handler} instead calls its handler right where the error
+happened, before anything is undone; a handler can then repair the
+problem and let the computation go on, with \df{proceed}.  An error
+signaled by \df{cerror} proceeds by making \texttt{cerror} return the
+value given to \texttt{proceed}:
+\begin{verbatim}
+(define (ask n)
+  (if (negative? n)
+      (cerror "Use another value." "~S is negative." n)
+      n))
+
+> (bind-error-handler
+      (generic-proceedable-error
+       (lambda (err) (proceed err 99)))
+    (+ 1 (ask -5)))
+100
+\end{verbatim}
+A handler that simply returns, without proceeding or escaping, makes
+the call that signaled the error return the handler's value: the call
+of \df{error}, or of the operation that failed.
+\begin{verbatim}
+> (bind-error-handler
+      (operation-not-found (lambda (err) 'nothing))
+    (list (car 5)))
+(NOTHING)
+\end{verbatim}
+
+\section{Cleaning Up}
+
+A computation can be left in the middle, by an error caught outside it
+or by an escape.  \df{wind-protect} makes sure something is done
+whatever way a form is left: \texttt{(wind-protect \emph{before}
+\emph{form} \emph{after})} evaluates \emph{before}, then \emph{form},
+then \emph{after}, and evaluates \emph{after} on the way out even when
+\emph{form} is abandoned:
+\begin{verbatim}
+(define log '())
+
+> (catch-errors (general-error)
+    (wind-protect (set! log (cons 'enter log))
+                  (car 5)
+                  (set! log (cons 'leave log))))
+()
+> log
+(LEAVE ENTER)
+\end{verbatim}
+The same goes for files: \df{with-open-file} closes its file however
+its body is left (section~\ref{tut-files}).
+
+\section{Escaping}
+
+\texttt{(catch \emph{name} \emph{body}\ldots)} binds \emph{name} to an
+\emph{escape} function.  Calling it with a value, from anywhere inside
+the body, however deep, abandons the rest of the body and makes the
+\texttt{catch} return that value:
+\begin{verbatim}
+> (catch return
+    (dolist (x '(1 2 -3 4))
+      (if (negative? x) (return x)))
+    'none)
+-3
+\end{verbatim}
+\df{call/cc}, short for \df{call-with-current-continuation}, gives the
+same power in general form: it calls a function with the
+\emph{continuation} of the call, a function that returns from the call
+of \texttt{call/cc} again, even after it has returned once.
+
+\section{Restarts}
+
+The handlers listed in a debugger loop are \emph{restarts}, and a
+program can offer its own.  \texttt{(error-return \emph{description}
+\emph{body}\ldots)} evaluates its body; if an error lands the user in
+the debugger meanwhile, a restart with that description is listed,
+and invoking it with \texttt{(ret \emph{n} \emph{value})} makes the
+\texttt{error-return} form return \emph{value}.  \df{error-restart} is
+similar, but evaluates its body again with new values for its
+variables.  Section~\ref{errors} describes all of these, and the error
+types.

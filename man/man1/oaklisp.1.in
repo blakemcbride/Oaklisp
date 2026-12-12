@@ -257,10 +257,11 @@ Bug reports and enhancements can be filed on the
 
 .SH REFERENCES
 
-The programs are documented more fully in the language and
-implementation manuals lang.pdf and lim.pdf, along with
-OaklispSummary.pdf, whose source is included with the distribution,
-and installed in @pdfdir@/.
+The programs are documented more fully in The Oaklisp Manual,
+manual.pdf, a tutorial and reference; in the language and
+implementation manuals lang.pdf and lim.pdf; and in the
+OaklispSummary.pdf reference card.  Their sources are included with
+the distribution, and the PDFs are installed in @pdfdir@/.
 
 The Oaklisp home page is
 .URL http://barak.pearlmutter.net/oaklisp/ "old location"

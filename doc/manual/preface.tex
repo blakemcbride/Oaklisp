@@ -1,0 +1,76 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+\chapter{Preface}
+
+Oaklisp is an object-oriented dialect of Scheme.  Every value in it is
+an object, types are objects too, and all computation is done by
+operations that find their methods by searching up the type hierarchy.
+It was designed by Barak Pearlmutter and Kevin Lang in 1985, and this
+implementation compiles Oaklisp to bytecode run by a portable virtual
+machine, or to C.
+
+This manual grew out of \emph{The Oaklisp Language Manual}, which
+Pearlmutter and Lang wrote as a reference for readers who already knew
+Scheme or T.  It keeps that manual's text and adds three things: a
+tutorial, which assumes some programming experience but no Lisp; the
+user-level names the old manual left out; and how to compile and run
+programs, natively compiled ones and stand-alone executables included.
+
+\section*{How this manual is organized}
+
+Part~I, \emph{Learning Oaklisp}, is a tutorial.  It starts with
+running the system and typing expressions at it, and goes on through
+data, functions, types and methods, macros, errors, and the
+organization and compilation of programs.  Read it in order.
+
+Part~II, \emph{Reference}, describes the language and its library,
+one chapter to a subject.  Its first chapter is the introduction of the
+original Oaklisp proposal, which explains the ideas behind the design.
+
+The companion \emph{Implementation Manual} describes the virtual
+machine, the internal data formats, the compiler and the bootstrap,
+for those who want to work on Oaklisp itself, and the \emph{Oaklisp
+Summary} is a short reference card.
+
+\section*{Notation}
+
+In the reference, each entry starts with a header line giving the form
+of a call and, at the right margin, the kind of thing described: an
+\emph{Operation} (which may have methods for many types), a
+\emph{Function}, a \emph{Macro} or \emph{Special Form} (whose arguments
+are not evaluated in the ordinary way), a \emph{Type}, a \emph{Global
+Variable}, a \emph{Fluid Variable}, and so on.  A \emph{Settable}
+operation can be the target of \texttt{set!}, and a \emph{Locatable}
+one can also be given to \texttt{make-locative}.  Arguments are in
+\emph{italics}; an argument in brackets, as in $[$\emph{radix}$]$, may
+be left out; and a dot before the last argument, as in
+\texttt{(+ \emph{\dt numbers})}, means it stands for any number of
+arguments.
+
+Examples show what an expression evaluates to with an arrow,
+\evto{(+ 1 2)}{3}, or are given as a dialogue with the read-eval-print
+loop, where \texttt{>} is the prompt and the line after the expression
+is the value printed.  Oaklisp reads symbols in upper case, so it
+prints them that way: \evto{'apple}{APPLE}.
+
+The examples are run in \df{user-locale}, the name space a program
+starts in, and \texttt{tests/manual.oak} in the Oaklisp sources checks
+that every one of them gives the result shown.  Some entries in the
+reference describe names that only \df{system-locale} can see; they say
+so.
+
+This manual describes Oaklisp 2.2.0.

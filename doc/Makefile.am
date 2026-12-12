@@ -14,8 +14,8 @@
 # or from the Free Software Foundation, 59 Temple Place - Suite 330,
 # Boston, MA 02111-1307, USA
 
-LATEX_SRCS = lang/lang.tex lim/lim.tex summary/OaklispSummary.tex
-LATEX_PDFS = lang/lang.pdf lim/lim.pdf summary/OaklispSummary.pdf
+LATEX_SRCS = manual/manual.tex lang/lang.tex lim/lim.tex summary/OaklispSummary.tex
+LATEX_PDFS = manual/manual.pdf lang/lang.pdf lim/lim.pdf summary/OaklispSummary.pdf
 $(LATEX_PDFS): .FORCE
 .PHONY: .FORCE
 
@@ -45,11 +45,13 @@ bibliography:
 	test -f oakman.bib || cp $(srcdir)/oakman.bib oakman.bib
 .PHONY: bibliography
 
-# One target per manual: "make lang", "make lim", "make summary".
+# One target per manual: "make manual", "make lang", "make lim",
+# "make summary".
+manual: manual/manual.pdf
 lang: lang/lang.pdf
 lim: lim/lim.pdf
 summary: summary/OaklispSummary.pdf
-.PHONY: lang lim summary
+.PHONY: manual lang lim summary
 
 
 # Refresh the prebuilt copies.
@@ -64,6 +66,15 @@ prebuilt: $(LATEX_PDFS)
 EXTRA_DIST += examples/bank-example.oak examples/change.oak		\
  examples/test-bank-example.oak examples/unit-testing.oak		\
  examples/parallel-map.oak examples/producer-consumer.oak		\
+ manual/compiling.tex manual/control.tex manual/cover.tex		\
+ manual/dynamic.tex manual/graphic-numhier.tex				\
+ manual/graphic-seqhier.tex manual/intro.tex manual/io.tex		\
+ manual/locales.tex manual/methods.tex manual/misc.tex			\
+ manual/numbers.tex manual/preface.tex manual/sequences.tex		\
+ manual/sides.tex manual/strings.tex manual/threads.tex			\
+ manual/tut-basics.tex manual/tut-errors.tex manual/tut-macros.tex	\
+ manual/tut-objects.tex manual/tut-programs.tex manual/tut-start.tex	\
+ manual/types.tex manual/user.tex					\
  lang/control.tex lang/cover.tex lang/dynamic.tex			\
  lang/graphic-numhier.tex lang/graphic-seqhier.tex lang/intro.tex	\
  lang/io.tex lang/locales.tex lang/methods.tex lang/misc.tex		\
@@ -79,6 +90,18 @@ CLEANFILES =
 # Only an out-of-tree build has a copy of the bibliography here.
 distclean-local:
 	if test "$(srcdir)" != .; then rm -f oakman.bib; fi
+
+CLEANFILES += manual/compiling.aux manual/control.aux			\
+ manual/cover.aux manual/dynamic.aux manual/intro.aux manual/io.aux	\
+ manual/locales.aux manual/manual.aux manual/manual.bbl			\
+ manual/manual.blg manual/manual.fdb_latexmk manual/manual.fls		\
+ manual/manual.idx manual/manual.ilg manual/manual.ind manual/manual.log	\
+ manual/manual.toc manual/methods.aux manual/misc.aux			\
+ manual/numbers.aux manual/preface.aux manual/sequences.aux		\
+ manual/sides.aux manual/strings.aux manual/threads.aux			\
+ manual/tut-basics.aux manual/tut-errors.aux manual/tut-macros.aux	\
+ manual/tut-objects.aux manual/tut-programs.aux manual/tut-start.aux	\
+ manual/types.aux manual/user.aux
 
 CLEANFILES += lang/control.aux lang/cover.aux lang/dynamic.aux		\
  lang/intro.aux lang/io.aux lang/lang.aux lang/lang.bbl lang/lang.blg	\

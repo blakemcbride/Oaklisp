@@ -1,0 +1,277 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+
+\chapter{Numbers} \label{numbers}
+
+\index{\texttt{number}} \index{\texttt{real}} \index{\texttt{complex}}
+\index{\texttt{rational}} \index{\texttt{float}} \index{\texttt{integer}}
+\index{\texttt{fraction}} \index{\texttt{fixnum}} \index{\texttt{bignum}}
+
+\begin{figure}[h]
+\centerline{\input{graphic-numhier}}
+\caption{The numeric type hierarchy.  Abstract types are in plain face
+and instantiable ones in bold.  Floating point numbers are not
+implemented.} \label{fig:numhier}
+\end{figure}
+
+\section{Numeric Types}
+
+All numbers are exact: integers, fractions and complex numbers with
+rational parts.  The type \df{float} exists but has no instances.
+Arithmetic moves between the representations by itself: a result
+outside the fixnum range is a bignum, an integral result is never a
+fraction, and a complex result with a zero imaginary part is a real.
+
+% src: numbers.oak:39
+\cty{number}
+\doc{The abstract supertype of all numbers.  Its coercer returns a
+number unchanged and gives the code of a character:
+\evto{(\#\^{}number \#\textbackslash{}a)}{97}.}
+
+% src: numbers.oak:48
+\ty{rational}
+\doc{The abstract type of the integers and fractions, a subtype of
+\df{real}.}
+
+% src: numbers.oak:49
+\ty{integer}
+\doc{The abstract type of the integers, a subtype of \df{rational};
+its instantiable subtypes are \df{fixnum} and \df{bignum}.}
+
+% src: numbers.oak:54
+\ty{fixnum}
+\doc{Integers from \df{most-negative-fixnum} to
+\df{most-positive-fixnum}, held in a word rather than in a heap
+object: $-2^{61}$ to $2^{61}-1$ with 64-bit refs, $-2^{29}$ to
+$2^{29}-1$ with 32-bit ones.  Fixnums are unique, so \df{eq?} compares
+them by value.}
+
+% src: bignum.oak:24
+\cty{bignum}
+\doc{Integers outside the fixnum range.  A bignum result that fits in a
+fixnum comes back as a fixnum, so \texttt{(- (+ most-positive-fixnum 1)
+1)} is a fixnum.  Two bignums of the same value need not be \df{eq?};
+\df{=}, \df{eqv?} and \df{equal?} compare them by value.}
+
+% src: rational.oak:25
+\ty{fraction}
+\doc{Rationals that are not integers.  A fraction is kept in lowest
+terms with a positive denominator: \texttt{6/4} reads as
+\texttt{3/2}, \evto{(/ 6 -4)}{-3/2}, and \evto{(/ 6 3)}{2}, a fixnum.}
+
+% src: complex.oak:27
+\ty{complex}
+\doc{Numbers with a non-zero imaginary part; both parts are rationals.
+They are read and printed \texttt{\#C(\emph{re} \emph{im})}, and come
+out of \df{sqrt} of a negative number.  A zero imaginary part gives the
+real number itself: \texttt{\#c(3 0)} reads as \texttt{3}, and
+\evto{(* \#c(0 1) \#c(0 1))}{-1}.  A complex number is a
+\df{number} but not a \df{real}.  Bound to \df{i-notation},
+\dffl{complex-display-style} prints them as \texttt{3+4i} instead of
+the default \df{structure}, \texttt{\#C(3 4)}.}
+
+\section{Arithmetic}
+
+\op{+}{\dt numbers}
+\op{1+}{n}
+\op{-}{n1 n2 \dt numbers}
+\op{-}{n}
+\op{*}{\dt numbers}
+\op{/}{n1 n2}
+\op{quotient}{n1 n2}
+\op{modulo}{n1 n2}
+\op{abs}{n1}
+\op{max}{n \dt ns}
+\op{min}{n \dt ns}
+\op{expt}{n1 n2}
+\op{gcd}{\dt ns}
+\doc{The non-negative greatest common divisor of \emph{ns}, or zero
+when there are none.}
+\op{lcm}{\dt ns}
+\doc{The non-negative least common multiple of \emph{ns}, or one when
+there are none.}
+
+
+% src: numbers.oak:193
+\op{remainder}{n1 n2}
+\doc{\emph{n1} minus \emph{n2} times the truncation of
+\emph{n1}/\emph{n2}, so the result has the sign of \emph{n1} (or is
+zero), where \df{modulo}'s has the sign of \emph{n2}.  Any rationals
+will do: \evto{(remainder 7/2 1)}{1/2}.  A zero \emph{n2} is an
+error.  \df{quotient}, which goes with it, truncates too,
+\evto{(quotient -7 2)}{-3}, but takes integers only.}
+\begin{verbatim}
+(remainder -7 2)   ; => -1
+(modulo -7 2)      ; => 1
+(remainder 7 -2)   ; => 1
+(modulo 7 -2)      ; => -1
+\end{verbatim}
+
+% src: numbers.oak:263
+\op{div}{n1 n2}
+% src: numbers.oak:238
+\op{mod}{n1 n2}
+\doc{Obsolete names for \df{quotient} and \df{modulo}.  The first call
+of either writes a warning, such as \texttt{Warning: DIV is obsolete,
+use QUOTIENT instead.}, to \df{standard-error}, and makes the variable
+hold the new operation itself, so that later calls go straight to it:
+after it \texttt{(eq?\ div quotient)} is true.}
+
+% src: complex.oak:152
+\op{signum}{n}
+\doc{For a real \emph{n}, $-1$, $0$ or $1$ as \emph{n} is negative,
+zero or positive.  For a complex \emph{n}, \emph{n} divided by its
+magnitude, which must be exact: \evto{(signum \#c(3 4))}{\#C(3/5
+4/5)}, but \texttt{(signum \#c(1 1))} is an error.}
+
+% src: math.oak:85
+\op{sqrt}{n}
+\doc{The exact square root of \emph{n}.  An integer or fraction whose
+square root is rational gives it; a negative real gives a complex
+number, \evto{(sqrt -4)}{\#C(0 2)}; a complex number gives its
+principal square root when that has rational parts,
+\evto{(sqrt \#c(3 4))}{\#C(2 1)}.  Any other argument, such as 2 or
+1/2, is an error, \texttt{SQRT of 2 is not exact, and this Oaklisp has
+no floats.}}
+
+% src: math.oak:44
+\op{factor}{n}
+\doc{The list of the prime factors of the non-zero integer \emph{n},
+each as often as it divides \emph{n}, largest first.  \texttt{(factor
+1)} is \texttt{()}, and for a negative \emph{n} the list starts with
+$-1$.  Zero is an error.}
+\begin{verbatim}
+(factor 360)   ; => (5 3 3 2 2 2)
+(factor -12)   ; => (-1 3 2 2)
+(factor 97)    ; => (97)
+\end{verbatim}
+
+\section{Comparison}
+
+\op{=}{n1 n2 \dt ns}
+\op{<}{n1 n2 \dt ns}
+\op{>}{n1 n2 \dt ns}
+\op{<=}{n1 n2 \dt ns}
+\op{>=}{n1 n2 \dt ns}
+\doc{These take two or more arguments and are true when each adjacent
+pair is in the given relation, so \texttt{(< a b c)} means
+\texttt{(and (< a b) (< b c))}.  A call with two arguments is open
+coded; a longer direct call is open coded as a chain of two-argument
+comparisons, and the operations can also be called as values, for
+instance through \df{apply}, with any number of arguments from two
+up.  Methods added to \df{=} or \df{<} for new types take exactly two
+arguments.}
+
+% src: numbers.oak:364
+\op{{\protect\bang}=}{n1 n2}
+\doc{True when the numbers \emph{n1} and \emph{n2} are not \df{=}.
+Takes exactly two arguments.  Like \df{=}, it compares numbers only:
+\texttt{(!= 'a 'b)} is an error, not true.}
+
+
+\section{Conversion}
+
+\op{string->number}{string $[$radix$]$}
+\doc{Parses \emph{string} as a number in \emph{radix}, which defaults
+to 10, and returns it, or \df{\#f} if \emph{string} is not a number in
+that radix.  The syntax accepted is an optional radix prefix
+(\texttt{\#b}, \texttt{\#o}, \texttt{\#d}, \texttt{\#x}), an optional
+exactness prefix (\texttt{\#e} or \texttt{\#i}, which is ignored since
+all numbers are exact), an optional sign, and an integer, a ratio such
+as \texttt{-3/4}, or a decimal such as \texttt{1.5}, read exactly as
+\texttt{3/2}, as the reader reads it.}
+
+
+\section{Predicates}
+
+\pr{zero?}{n}
+\pr{negative?}{n}
+\pr{positive?}{n}
+\pr{even?}{n}
+\pr{odd?}{n}
+
+
+% src: predicates.oak:54
+\pr{integer?}{object}
+\doc{True when \emph{object} is a fixnum or a bignum, and false for
+anything else, non-numbers included.}
+
+% src: predicates.oak:55
+\pr{fixnum?}{object}
+\doc{True when \emph{object} is a fixnum.}
+
+% src: numbers.oak:743
+\op{exact?}{number}
+\doc{True for every rational, and for a complex number whose parts are
+exact.  As there are no floats, it is true of every number.  A
+non-number is an error.}
+
+% src: numbers.oak:744
+\op{inexact?}{number}
+\doc{\texttt{(not (exact?\ \emph{number}))}: false for every number.
+A non-number is an error.}
+
+\section{Rounding}
+
+These operations should work on any subtype of \df{real}.
+
+\op{floor}{x}
+\doc{Returns the largest integer less than or equal to \emph{x}.}
+
+\op{ceiling}{x}
+\doc{Returns the smallest integer greater than or equal to \emph{x}.}
+
+\op{truncate}{x}
+\doc{Could be defined \texttt{(if (negative?\ x) (ceiling x) (floor x))}.}
+
+\op{round}{x}
+\doc{Returns nearest integer to \emph{x}.  Ties are broken by rounding
+to an even number.}
+
+\section{Bitwise Logical Operations}
+
+These operations are only defined for integers.
+
+\op{ash-left}{i amount}
+\op{ash-right}{i amount}
+\op{rot-left}{i amount}
+\op{rot-right}{i amount}
+\op{bit-not}{i}
+\op{bit-and}{i1 i2}
+\op{bit-or}{i1 i2}
+\op{bit-nor}{i1 i2}
+\op{bit-xor}{i1 i2}
+\op{bit-nand}{i1 i2}
+\op{bit-andca}{i1 i2}
+\op{bit-equiv}{i1 i2}
+
+
+\section{Accessing Components}
+
+\op{numerator}{rational}
+\op{denominator}{rational}
+
+\op{real-part}{number}
+\op{imag-part}{number}
+\doc{The parts of \emph{number}; a real number is its own real part,
+and its imaginary part is 0.}
+
+% src: complex.oak:101
+\op{conjugate}{number}
+\doc{The complex conjugate of \emph{number}:
+\evto{(conjugate \#c(3 4))}{\#C(3 -4)}.  A real number is its own
+conjugate.}

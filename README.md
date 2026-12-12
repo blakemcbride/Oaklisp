@@ -32,8 +32,10 @@ About Oaklisp
 -------------
 
 The implementation is described in the included documentation
-(`doc/lang`, the language manual; `doc/lim`, the implementation
-manual; `doc/summary`, a concise programmer's reference), and also in
+(`doc/manual`, The Oaklisp Manual, a tutorial and reference grown from
+the language manual; `doc/lang`, the language manual; `doc/lim`, the
+implementation manual; `doc/summary`, a concise programmer's
+reference), and also in
 
 * Kevin J. Lang and Barak A. Pearlmutter.  Oaklisp: an object-oriented
   Scheme with first class types. In OOPSLA-86, pages 30–7. doi:

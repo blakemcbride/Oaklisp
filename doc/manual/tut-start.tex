@@ -1,0 +1,252 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+\chapter{Getting Started} \label{tut-start}
+
+This chapter runs Oaklisp, types a few expressions at it, shows what
+happens when something goes wrong, and runs a first program from a
+file.
+
+\section{Two Pieces: the Emulator and the World}
+
+An Oaklisp system is two files.  The \emph{emulator}, the program
+\texttt{oaklisp}, is a virtual machine written in C.  The \emph{world},
+\texttt{oakworld.bin}, is an image of a running Oaklisp: every object
+of the system, the compiler, the library and the read-eval-print loop
+included, saved in one file.  Starting Oaklisp means starting the
+emulator on a world, which it reads into memory and resumes.  A world
+can be saved again at any time, with everything a session has defined
+in it (section~\ref{tut-worlds}).
+
+Almost all of Oaklisp is written in Oaklisp, so almost everything
+described in this manual is an ordinary object in the world that a
+program can inspect, call, and add methods to.
+
+\section{Starting and Leaving}
+
+Run \texttt{oaklisp}:
+\begin{verbatim}
+$ oaklisp
+Warm booting .........Welcome to Oaklisp 2.2.0
+Oaklisp evaluation loop.
+  Active handlers:
+  0: Return to top level.
+>
+\end{verbatim}
+The \texttt{>} is the prompt of the \emph{read-eval-print loop}: it
+reads an expression, evaluates it, prints the value, and prompts again.
+The list of \emph{active handlers} is explained in
+section~\ref{tut-debugger}.
+
+To leave, evaluate \texttt{(exit)}, or type the end-of-file character
+(Control-D on Unix systems) three times in a row; Oaklisp counts them
+down so that one stray Control-D does not end a session.
+
+When the emulator was built with GNU readline, the line being typed
+can be edited, and the up-arrow key brings back earlier lines.
+
+If \texttt{oaklisp} cannot find its world, name one with
+\texttt{-{}-world}: \texttt{oaklisp -{}-world /path/to/oakworld.bin}.
+Section~\ref{sec:invoking} lists all the options.
+
+\section{Expressions}
+
+Oaklisp is a Lisp, so a program is made of \emph{expressions}, and an
+expression is either an atom, such as a number, a string or a name, or
+a list in parentheses.  A list is evaluated by evaluating its elements
+and calling the value of the first one, an operation, with the values
+of the rest as arguments:
+\begin{verbatim}
+> (+ 1 2)
+3
+> (* (+ 1 2) (- 10 4))
+18
+> (max 3 9 4)
+9
+\end{verbatim}
+Numbers, strings and characters evaluate to themselves:
+\begin{verbatim}
+> 42
+42
+> "hello"
+"hello"
+\end{verbatim}
+Integers have no fixed size, and dividing integers gives an exact
+fraction, not an approximation; Oaklisp has no floating-point numbers
+at all:
+\begin{verbatim}
+> (expt 2 100)
+1267650600228229401496703205376
+> (/ 10 4)
+5/2
+\end{verbatim}
+
+\section{Naming Things}
+
+\df{define} gives a name to a value:
+\begin{verbatim}
+> (define x 10)
+
+Warning: Installing X in #<Locale USER-LOCALE 1469>.
+10
+> (* x x)
+100
+\end{verbatim}
+The warning says that \texttt{X} was a new name, which \texttt{define}
+has just \emph{installed} in the name space the loop is working in,
+\texttt{user-locale}.  Name spaces are called \emph{locales}
+(section~\ref{tut-locales}).  The number in
+\texttt{\#<Locale USER-LOCALE 1469>} identifies the object; it will
+differ from session to session.
+
+The same form defines a function:
+\begin{verbatim}
+> (define (square n) (* n n))
+
+Variables installed in #<Locale USER-LOCALE 1469>: SQUARE.
+#<Op SQUARE 1471>
+> (square 12)
+144
+> (square 1/3)
+1/9
+\end{verbatim}
+The value of the \texttt{define} form is the function itself, which
+prints as an \emph{operation} (\texttt{Op}): in Oaklisp a function is
+an operation with one method, which handles every type of argument.
+
+\section{When Something Goes Wrong} \label{tut-debugger}
+
+An error stops the computation and starts a new read-eval-print loop
+inside it, with \texttt{>>} as its prompt:
+\begin{verbatim}
+> (car 5)
+
+Error: no method for #<LocatableOp CAR 1473> with 1 arg: 5.
+Oaklisp evaluation loop.
+  Active handlers:
+  0: Return to top level.
+  1: Retry applying #<LocatableOp CAR 1473> to (5).
+  2: Return a value from the call to #<LocatableOp CAR 1473>.
+  3: Return to debugger level 1.
+>>
+\end{verbatim}
+The message says that the operation \texttt{car} has no method for the
+number~5.  The loop that follows runs \emph{inside} the failed
+computation, so everything in it can still be looked at, and the list
+of handlers gives the ways out.  \df{ret} invokes one by its number:
+\texttt{(ret 0)} abandons the computation and returns to the top level,
+and \texttt{(ret 2 'z)} makes the failed call to \texttt{car} return
+\texttt{Z}, so that the computation goes on as if it had:
+\begin{verbatim}
+>> (ret 2 'z)
+
+Invoking handler "Return a value from the call to #<LocatableOp CAR 1473>."
+Z
+>
+\end{verbatim}
+Errors inside an error loop nest another level, with another
+\texttt{>} in the prompt.  Control-D leaves one level, back to the loop
+it interrupted.
+
+Using a name that has not been defined is an error, and one of the
+handlers offered installs the name:
+\begin{verbatim}
+> (foo 3)
+
+Error: Variable FOO not found in #<Locale USER-LOCALE 1469>.
+Oaklisp evaluation loop.
+  Active handlers:
+  0: Return to top level.
+  1: Install FOO in #<Locale USER-LOCALE 1469>.
+  2: Return to debugger level 1.
+>> (ret 0)
+\end{verbatim}
+Chapter~\ref{tut-errors} shows how programs signal and handle errors
+themselves.
+
+\section{A First Program}
+
+A program is a file of expressions.  Put this in \texttt{hello.oak}
+(\texttt{.oak} is the extension of Oaklisp source):
+\begin{verbatim}
+;;; hello.oak: a first Oaklisp program.
+
+(define (greet name)
+  (format #t "Hello, ~A!~%" name))
+
+(greet "world")
+\end{verbatim}
+A semicolon starts a comment, which runs to the end of the line.
+\df{format} writes its arguments as its control string says: with
+\texttt{\#t} as the first argument it writes to the terminal,
+\texttt{\tld{}A} stands for the next argument and \texttt{\tld{}\%} for a
+newline.  \df{load} evaluates a file's expressions in order:
+\begin{verbatim}
+> (load "hello")
+(DEFINE (GREET NAME) (FORMAT #T Hello, ~A!~% ...))...
+Variables installed in #<Locale USER-LOCALE 1469>: GREET.
+(GREET world)...
+Hello, world!
+Loaded hello.oak.
+()
+> (greet "Oaklisp")
+Hello, Oaklisp!
+()
+\end{verbatim}
+As it goes, \texttt{load} shows each expression it evaluates,
+abbreviated.  The \texttt{()} after the greetings is the value of
+\texttt{format}, which returns the empty list when it writes to a
+stream.
+
+\df{compile-file} compiles a source file to a bytecode object file,
+\texttt{hello.oa}, which loads faster and runs faster.  Its first
+argument is the locale whose names the program uses, normally the
+current one, \dffl{current-locale}:
+\begin{verbatim}
+> (compile-file #*current-locale "hello")
+
+(DEFINE (GREET NAME) (FORMAT #T Hello, ~A!~% ...))
+(GREET world)
+()
+> (load "hello")
+Hello, world!
+Loaded hello.oa.
+()
+\end{verbatim}
+The compiler shows each expression it compiles; the program does not
+run until it is loaded.
+Given a name without an extension, \texttt{load} takes the object
+file, or the source when it has been changed since it was compiled.
+
+Oaklisp can also do all of this from the shell.  Options after a
+\texttt{-{}-} are carried out in order as the world starts:
+{\small
+\begin{verbatim}
+$ oaklisp -- --compile hello --exit
+Warm booting ........oaklisp: compiling "hello"......done.
+$ oaklisp -- --load hello --exit
+Warm booting ........Variables installed in #<Locale USER-LOCALE 1469>: GREET.
+Hello, world!
+Loaded hello.oa.
+$ oaklisp -- --eval '(format #t "~A~%" (expt 2 64))' --exit
+Warm booting ........18446744073709551616
+\end{verbatim}}
+(The dots are the world starting up.)
+Without \texttt{-{}-exit}, Oaklisp goes on to the read-eval-print loop
+afterwards, with everything the file defined at hand.
+Chapter~\ref{tut-programs} returns to programs: how to organize them,
+read their command lines, compile them to C, and turn them into
+stand-alone executables.

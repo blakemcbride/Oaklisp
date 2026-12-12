@@ -1,0 +1,113 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+\chapter{Macros} \label{tut-macros}
+
+A \emph{macro} adds a new kind of expression to the language.  Most of
+the forms of the previous chapters, \texttt{let}, \texttt{cond},
+\texttt{dolist} and \texttt{define} among them, are macros: each is
+rewritten into simpler forms before the expression is compiled.
+
+\section{Defining a Macro}
+
+\df{define-syntax} defines a macro by giving a function, its
+\emph{expander}, which takes the expression written and returns the
+expression to evaluate in its place.  In the usual form, the
+expression's parts are matched against a parameter list, as a
+function's arguments are:
+\begin{verbatim}
+(define-syntax (swap! a b)
+  (let ((tmp (genvar)))
+    `(let ((,tmp ,a))
+       (set! ,a ,b)
+       (set! ,b ,tmp))))
+\end{verbatim}
+\texttt{(swap! x y)} matches \texttt{a} with \texttt{x} and \texttt{b}
+with \texttt{y}, which are pieces of program, not values: the
+expander runs before the program does.
+
+The result is built with \emph{backquote}, which is like quote except
+that an expression after a comma is evaluated and put in its place,
+and one after \texttt{,@} is evaluated to a list whose elements are
+spliced in:
+\begin{verbatim}
+> (let ((x 1) (rest '(2 3)))
+    `(a ,x ,@rest b))
+(A 1 2 3 B)
+\end{verbatim}
+An expander is an ordinary function, so it can be called to see what a
+macro turns an expression into; \texttt{(macro? \emph{locale}
+\emph{name})} returns the expander of a macro:
+\begin{verbatim}
+> ((macro? #*current-locale 'swap!) '(swap! x y))
+(LET ((|v14| X)) (SET! X Y) (SET! Y |v14|))
+\end{verbatim}
+(The number in the name \texttt{|v14|} varies.)
+
+\section{Avoiding Capture}
+
+The temporary variable of \texttt{swap!} is not called \texttt{tmp}
+but a fresh name made by \df{genvar}, one that no program can contain.
+Had the macro used \texttt{tmp}, \texttt{(swap! tmp other)} would have
+become \texttt{(let ((tmp tmp)) (set! tmp other) (set! other tmp))},
+which swaps nothing.  With \texttt{genvar} it works:
+\begin{verbatim}
+> (let ((tmp 5) (other 6))
+    (swap! tmp other)
+    (list tmp other))
+(6 5)
+\end{verbatim}
+Oaklisp's macros work like those of Common Lisp: an expander can
+compute anything, and nothing renames the variables it introduces, so
+such variables should always be made with \texttt{genvar} (or
+\df{gensym}, which makes a new symbol with a name to suggest its use).
+
+A macro whose parameter list ends in a dot and a name gets the rest of
+the expression as a list, typically a body:
+\begin{verbatim}
+(define-syntax (repeat n . body)
+  (let ((i (genvar)))
+    `(dotimes (,i ,n) ,@body)))
+
+> (repeat 3 (format #t "hi "))
+hi hi hi ()
+\end{verbatim}
+
+\section{Macros and Files}
+
+\texttt{define-syntax} is evaluated when the file it is in is loaded,
+like any other top-level form.  So a macro defined in a source file
+being loaded can be used by the rest of the file, but when the file is
+compiled the macro does not exist yet, and uses of it in the same file
+are compiled as calls of an undefined function.  There are two ways
+around this.  Put the macros in a file of their own and load it before
+compiling the files that use them; or define a macro needed only
+inside one file with \df{local-syntax}, which works while that file is
+compiled and is not part of the compiled file:
+\begin{verbatim}
+(local-syntax (thrice x)
+  `(block ,x ,x ,x))
+
+(define (count-to-three)
+  (let ((n 0))
+    (thrice (set! n (+ n 1)))
+    n))
+\end{verbatim}
+\df{define-local-syntax} does both: the macro works while the file is
+compiled and is defined when the file is loaded.
+
+Macros live in locales, as variables do (section~\ref{tut-locales}).
+Section~\ref{sec:macros} of the reference describes them in full.

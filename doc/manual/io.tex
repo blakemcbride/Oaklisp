@@ -1,0 +1,547 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+
+\chapter{Input and Output} \label{io}
+
+\section{Streams and Files}
+
+Streams are the tokens through which interaction with the outside
+world occurs.  Although streams are primarily used for reading and
+writing to files, they have found a number of internal uses.
+
+\ty{stream}
+\doc{The supertype of all streams.}
+
+\ty{input-stream}
+\doc{This is an abstract type.  Instantiable subtypes must define
+methods for the \df{really-read-char} operation.}
+
+\op{read-char}{input-stream}
+\doc{Return a character, or \df{the-eof-token} if we've already read
+the last character in the stream.}
+
+\op{unread-char}{input-stream character}
+\doc{Puts \emph{character} back into \emph{input-stream}.  One can only
+put one character back, and it must be the last character read.}
+
+\op{peek-char}{input-stream}
+\doc{Equivalent to \texttt{(let ((c (read-char \emph{input-stream})))
+(unread-char \emph{input-stream} c) c)}.}
+
+\ob{the-eof-token}
+\doc{This distinguished object is returned to indicate that one has
+read past the end of the file.}
+
+
+\ty{output-stream}
+\doc{This is an abstract type.  Instantiable subtypes must define
+methods for the \df{write-char} operation.}
+
+\op{write-char}{output-stream character}
+
+\op{newline}{output-stream}
+\doc{Writes a newline, the character of code 10, to \emph{output-stream}.}
+\op{freshline}{output-stream}
+\doc{Ensures that \emph{output-stream} is at the beginning of a line.}
+
+\op{flush}{output-stream}
+\doc{Flushes any buffered output.}
+
+\op{interactive?}{stream}
+\doc{Returns true if and only if \emph{stream} is connected to the
+user.  This is used to check if an end of file condition on the
+control stream is really an end of file or if the user just typed
+control-D.}
+
+\so{position}{stream}
+\doc{Returns the position we are at within \emph{stream}.  By setting
+this, one can get back to a previous position.}
+
+\op{write-string}{string output-stream}
+\doc{Writes the characters of \emph{string} to \emph{stream}.}
+
+\mc{with-open-file}{\lpar variable filename \dt options\rpar \dt body}
+\doc{Binds \emph{variable} to a stream which is connected to the file
+with the name \emph{filename}.  \emph{Options} is not evaluated, and
+describes how \emph{filename} should be opened.  Possible symbols
+include \df{in} for input, \df{out} for output, and \df{append} for
+output with position set to the end of the file.  The \df{ugly} option
+can be added to either \df{out} or \df{append} if the user doesn't
+mind poor formating, as in files meant to be read only by other
+programs.  The opened stream will be closed when the
+\df{with-open-file} is exited, even upon abnormal exit.  \textbf{Note:}
+the stream is not reopened upon abnormal entry, but this may be
+changed in future versions of the system.}
+
+\mc{with-input-from-string}{\lpar variable sequence\rpar \dt body}
+\doc{Binds \emph{variable} to an input stream whose contents are the
+characters of \emph{sequence}.  Although \emph{sequence} is usually a
+string, this will work correctly for any sequence type.}
+
+\makin{string-output-stream}{}
+\doc{These save all their output and return it as a string in response
+to the \dfcoer{string} operation.}
+
+
+
+% src: streams.oak:206
+\ty{file-stream}
+\doc{The mixin of the streams on operating system files, holding the
+file; \df{close}, \df{flush}, \df{interactive?}\ and \df{position}
+have methods for it.  It is not itself a subtype of \df{stream}: the
+instantiable types combine it with \df{input-stream} or
+\df{output-stream}.}
+
+% src: streams.oak:213
+\ty{file-input-stream}
+\doc{Input streams reading a file, as \df{open-input-file} makes and
+\df{standard-input} is; a subtype of \df{file-stream} and
+\df{input-stream}.}
+
+% src: streams.oak:216
+\ty{file-output-stream}
+\doc{The type of the output streams on files, a subtype of
+\df{file-stream} and \df{output-stream}.  \df{standard-output} is
+one, and \df{open-output-file} and \df{open-output-file-append}
+return them.  They keep track of whether they are at the start of a
+line, so \df{freshline} and \texttt{\textasciitilde{}\&} write a
+newline only when one is needed.}
+
+% src: string-stream.oak:61
+\makin{string-input-stream}{sequence}
+\doc{An input stream that reads the characters of \emph{sequence},
+usually a string but any sequence of characters will do, and then
+\df{the-eof-token}.  An element that is not a character is an error
+when it is read.  \df{with-input-from-string} binds a variable to
+one.  \evto{(read (make string-input-stream "(a b) c"))}{(a b)}.}
+
+% src: streams.oak:433
+\gv{standard-input}
+\doc{A \df{file-input-stream} on the process's standard input, made
+afresh at every warm boot.}
+
+% src: streams.oak:434
+\gv{standard-output}
+\doc{A \df{file-output-stream} on the process's standard output, made
+afresh at every warm boot; \texttt{(format \#t \ldots)} writes to it.}
+
+% src: streams.oak:437
+\gv{standard-error}
+\doc{The stream for warnings and error messages.  It is
+\df{standard-output} itself, so these go to the process's standard
+output, not its standard error.}
+
+% src: streams.oak:244
+\op{open-input-file}{filename}
+\doc{A \df{file-input-stream} reading the file named by the string
+\emph{filename}.  A file that cannot be opened signals
+\df{error-opening-read}, \texttt{Unable to open "\emph{filename}" for
+READ access.}}
+
+% src: streams.oak:245
+\op{open-output-file}{filename}
+\doc{A \df{file-output-stream} writing the file named by the string
+\emph{filename}, which is created, or emptied if it exists.  Failure
+signals \df{error-opening-write}.}
+
+% src: streams.oak:246
+\op{open-output-file-append}{filename}
+\doc{Like \df{open-output-file}, but output goes after what the file
+already holds; a file that does not exist is created.  Failure signals
+\df{error-opening-append}.}
+
+% src: streams.oak:248
+\op{open-output-file-ugly}{filename}
+% src: streams.oak:249
+\op{open-output-file-append-ugly}{filename}
+\doc{Like \df{open-output-file} and \df{open-output-file-append}, but
+the stream does not keep track of the start of a line, so
+\df{freshline} and \texttt{\textasciitilde{}\&} always write a newline.
+They are what the \df{ugly} option of \df{with-open-file} opens, for
+files only programs will read.  The stream is an \df{output-stream}
+and a \df{file-stream} but not a \df{file-output-stream}.}
+
+% src: streams.oak:339
+\op{close}{stream}
+\doc{Closes the file stream \emph{stream}.  Closing it again, or
+reading from it or writing to it afterwards, is a proceedable error.
+Only file streams can be closed: \df{close} of a string stream is an
+error.  \df{with-open-file} closes its stream on any exit.}
+
+% src: file-io.oak:26
+\op{read-file}{filename}
+\doc{The list of all the objects in the file named \emph{filename},
+read one after another with the reader as it is currently set up; an
+empty file gives \texttt{()}.}
+
+% src: file-io.oak:30
+\op{write-file}{filename object}
+\doc{Writes \emph{object} with \df{print} to the file named
+\emph{filename}, which is created or emptied, and returns \df{\#f}.
+It prints with the standard settings, whatever the fluids are: radix
+ten, \dffl{print-escape} true, and no \dffl{print-length} or
+\dffl{print-level} abbreviation; so \texttt{(read-file
+\emph{filename})} afterwards gives a list of one object \df{equal?}\ to
+\emph{object}.}
+
+% src: file-io.oak:87
+\op{dofile}{filename operation}
+\doc{Reads the objects in the file named \emph{filename} one at a
+time, calling \emph{operation} on each in turn.  The value is
+unspecified.}
+\begin{verbatim}
+(write-file "/tmp/x.oak" '(a "b" 1/2))
+(read-file "/tmp/x.oak")       ; => ((a "b" 1/2))
+\end{verbatim}
+
+% src: streams.oak:407
+\so{cwd}{}
+\doc{The working directory last set with \texttt{(set! (cwd)
+\emph{directory})}, as the string given, or \df{\#f} if it has not
+been set: it does not ask the operating system.  Setting it changes
+the working directory of the emulator, against which relative file
+names are resolved, and returns \df{\#t}; if \emph{directory} cannot
+be entered, \df{error-changing-directory} is signaled.  The new value
+must be a string.}
+\begin{verbatim}
+(cwd)                    ; => #f, at first
+(set! (cwd) "/tmp")      ; => #t
+(cwd)                    ; => "/tmp"
+\end{verbatim}
+
+\section{Reading}
+
+Oaklisp has an industrial strength reader, replete with nonterminating
+macro characters and descriptive error messages.  List syntax is not
+described below; read some other lisp manual.  Our reader is modeled
+after the Common Lisp reader, so we emphasize differences with the
+Common Lisp reader below.
+
+\op{read}{input-stream}
+\doc{Returns a lisp object read from \emph{stream}.  This is sensitive
+to a large number of factors detailed below.}
+
+\ob{standard-read-table}
+\doc{This holds the read table for usual lisp syntax.  The \df{nth}
+operation can be used to get and set elements of read tables, which
+are indexed by characters.  Potential entries are \df{whitespace},
+\df{constituent}, \df{single-escape}, \df{illegal},
+\emph{\lpar\df{terminating-macro} \dt operation\rpar}, and
+\emph{\lpar\df{nonterminating-macro} \dt operation\rpar}.}
+
+% src: reader.oak:25
+\ty{read-table}
+\doc{The type of \df{standard-read-table}: a \df{simple-vector} of 256
+entries, which \df{nth} indexes with characters.  The reader consults
+only \df{standard-read-table}.}
+
+\op{skip-whitespace}{input-stream}
+\doc{Reads characters from \emph{input-stream} until the next character
+is not whitespace.}
+
+The reader is not sensitive to the case of macro characters.
+
+\op{define-macro-char}{character operation}
+\doc{Defines \emph{character} to be a reader macro in
+\df{standard-read-table}.  When \emph{character} is encountered by the
+reader, \emph{operation} is called with two arguments, the stream and
+the character that was read.}
+
+\op{define-nonterminating-macro-char}{character operation}
+\doc{Just like \df{define-macro-char} except that the macro is not
+triggered if \emph{character} is read inside a token.}
+
+There are a number of ``quotelike'' macro characters present for the
+convenience of the user.
+
+\begin{center}
+\begin{tabular}{cl}\toprule
+\textbf{macro character} & \textbf{symbol} \\\midrule
+\texttt{'} & \df{quote} \\
+\texttt{`} & \df{quasiquote} \\
+\texttt{control-v} & \df{fluid} \\
+\texttt{control-y} & \df{coercer} \\
+\texttt{,@} & \df{unquote-splicing} \\
+\texttt{,} & \df{unquote}\\\bottomrule
+\end{tabular}
+\end{center}
+
+\op{define-quotelike-macro-char}{character object print?}
+\begin{docenv}
+Makes \emph{character} a terminating macro which returns a list of
+\emph{object} and the next thing read.  This also arranges for the printer
+to print using analogous syntax when \emph{print?} is true.  For
+instance, the quote syntax is defined with the line
+\texttt{(define-quotelike-macro-char \#\textbackslash' 'quote \#t)} in the
+system internals.
+\end{docenv}
+
+\ob{the-unread-object}
+\doc{When a reader macro returns this, the reader takes it to mean
+that nothing at all was read.  For instance, the reader macro for
+\texttt{;} reads the remainder of the line and returns this.}
+
+The character \texttt{[} is used to read lists in the same way that
+\texttt{(} is, except that \texttt{[} must be matched by a \texttt{]}.
+This is mostly for compatiblity with code written at the University of
+Indiana.
+
+Since there are no packages in Oaklisp, the \texttt{:} character is
+treated like any other constituent.
+
+Most of the Common Lisp hash reader macros are supported.  For
+instance, the character object representing \texttt{a} is read
+\texttt{\#$\backslash$a}.  Many special characters have long names, such as
+\texttt{\#$\backslash$space}.
+
+\op{define-hash-macro-char}{character operation}
+\doc{Defines \emph{character} to be a hash reader macro character.
+\emph{Operation} should take three arguments: a stream, the character,
+and the numeric argument that was between the hash and the character,
+\df{\#f} if none was passed.}
+
+There are many hash reader macro characters, including \df{\#o},
+\df{\#x}, \df{\#d}, \df{\#b} and \df{\#c} for octal, hexidecimal,
+decimal, binary and complex numbers, respectively.  The syntax
+\texttt{\#\emph{n}r\emph{xxx}} is used to read \emph{xxx} in base \emph{n}.
+\texttt{\#(\ldots)} is used for reading vectors.  The \texttt{\#|} macro
+comments out text until a matching \texttt{|\#}, with proper nesting.
+\texttt{\#;\emph{e}} comments out the s-expression \emph{e}. As
+described in Section~\ref{sec:truths}, \df{\#t} and \df{\#f} are read
+as the canonical true and false values, respectively.
+
+The \texttt{\#[symbol "\ldots"]} syntax can be used to read arbitrary
+characters, although the \texttt{|$\ldots$|} construction is prefered.
+Analogous constructors can be added with the settable operation
+\df{hash-bracket-option}.
+
+% src: hash-reader.oak:63
+\op{define-quotelike-\#-macro-char}{character symbol}
+\doc{Makes \texttt{\#}\emph{character} a hash reader macro that reads
+the next object \emph{x} and returns \texttt{(\emph{symbol} \emph{x})}.
+The two such macros the system defines this way are \texttt{\#*} for
+\df{fluid} and \texttt{\#\^{}} for \df{coercer}:
+\texttt{\#*print-length} reads as \texttt{(fluid print-length)} and
+\texttt{\#\^{}string} as \texttt{(coercer string)}.  A number between
+the \texttt{\#} and \emph{character} is an error.  As with all hash
+macro characters, a letter means itself in either case, and a new
+definition replaces any construct already using the character.  Unlike
+\df{define-quotelike-macro-char}, this does not make the printer use
+the syntax.}
+\begin{verbatim}
+(define-quotelike-#-macro-char #\@ 'zork)
+(read (make string-input-stream "#@(a b)"))   ; => (zork (a b))
+\end{verbatim}
+
+
+\fv{input-base}
+\doc{The radix in which numbers will be read.  A token is read as a
+number when it is an optional sign, \texttt{-} or \texttt{+}, and
+digits in this radix, a ratio such as \texttt{-3/4}, or digits with a
+decimal point, read exactly (\texttt{1.5} is \texttt{3/2}).  So
+\texttt{+5} is the number 5, and a symbol of that name prints as
+\texttt{|+5|}.}
+
+\fv{features}
+\doc{A list of ``features'' present in the current implementation,
+used by the \df{\#+} and \df{\#-} reader macros.  Testable and
+settable with the \df{feature?} settable operation.  The
+\df{oaklisp} feature is always present.}
+
+\fv{current-locale}
+\doc{The \df{\#.} macro evaluates its argument in this locale.}
+
+\fv{read-suppress}
+\doc{This is true when what is being read will just be ignored, and
+indicates to the reader that it shouldn't go to the trouble of
+interpreting the meaning of complex tokens or anything like that.}
+
+
+
+\section{Printing}
+
+The printer is pretty heavy duty, but has no facilities for printing
+circular objects.
+
+\op{format}{stream control-string \dt args}
+\doc{Writes \emph{control-string} to \emph{stream}, with each
+directive, a \texttt{\textasciitilde} and what follows it, replaced by
+its output.  \emph{Stream} may be \df{\#t} for \df{standard-output},
+or \df{\#f}, in which case the output is returned as a string;
+otherwise \df{format} returns \df{\#f}.  The directive character is
+case-insensitive.  Between the \texttt{\textasciitilde} and it may come
+parameters separated by commas, each an integer (an optional sign and
+decimal digits) or a quote and a character, such as \texttt{'0}, and
+an empty position leaves a parameter out; then optionally \texttt{:}
+and \texttt{@}.  The built-in directives accept \texttt{:} and
+\texttt{@} but ignore them.  A directive that pads takes the Common
+Lisp \emph{mincol} and \emph{padchar} parameters: when the output is
+shorter than \emph{mincol} it is padded to that width with
+\emph{padchar}, by default a space; output longer than \emph{mincol}
+is not cut.  The directives are listed in the table below; more can be
+added with \df{define-format-control}.  An unknown directive, a
+control string that ends inside a directive, and a directive with no
+argument left are errors; arguments left over are a proceedable error.
+With threads, the whole output of one call reaches the stream at
+once.}
+
+\begin{center}
+\begin{tabular}{llp{3in}}\toprule
+\textbf{directive} & \textbf{parameters} & \textbf{output} \\\midrule
+\texttt{\textasciitilde{}A} & \emph{mincol}, \emph{padchar} &
+  the argument printed with \dffl{print-escape} \df{\#f}, padded on the right \\
+\texttt{\textasciitilde{}S} & \emph{mincol}, \emph{padchar} &
+  the argument printed with \dffl{print-escape} \df{\#t}, padded on the right \\
+\texttt{\textasciitilde{}D} & \emph{mincol}, \emph{padchar} &
+  the argument printed in radix 10, padded on the left \\
+\texttt{\textasciitilde{}B} & \emph{mincol}, \emph{padchar} &
+  the same in radix 2 \\
+\texttt{\textasciitilde{}O} & \emph{mincol}, \emph{padchar} &
+  the same in radix 8 \\
+\texttt{\textasciitilde{}X} & \emph{mincol}, \emph{padchar} &
+  the same in radix 16, digits above 9 in upper case \\
+\texttt{\textasciitilde{}\emph{n}R} & \emph{radix}, \emph{mincol}, \emph{padchar} &
+  the same in radix \emph{n}, 2 to 36; the radix is required \\
+\texttt{\textasciitilde{}C} & \emph{mincol}, \emph{padchar} &
+  the argument, a character, as \texttt{\textasciitilde{}A} prints it \\
+\texttt{\textasciitilde{}P} & none &
+  \texttt{s} unless the argument is \texttt{1} \\
+\texttt{\textasciitilde{}!} & none &
+  the argument's \df{object-hash}, see below \\
+\texttt{\textasciitilde{}\%} & ignored &
+  one newline \\
+\texttt{\textasciitilde{}\&} & ignored &
+  a newline unless at the start of a line (\df{freshline}) \\
+\texttt{\textasciitilde{}\textasciitilde{}} & ignored &
+  one \texttt{\textasciitilde} \\
+\texttt{\textasciitilde}\emph{newline} & ignored &
+  nothing; the whitespace after the newline is kept \\\bottomrule
+\end{tabular}
+\end{center}
+
+The numeric directives bind \dffl{print-radix} and print the argument
+with \df{print}, so a fraction comes out in the radix too
+(\texttt{\textasciitilde{}X} of \texttt{1/16} is \texttt{1/10}), and an
+argument that is not a number is printed as \df{print} would print it
+under the current \dffl{print-escape}.  The pad characters go before a
+minus sign: \texttt{\textasciitilde{}5,'0D} prints $-42$ as
+\texttt{00-42}.  \texttt{\textasciitilde{}R} without a radix is an
+error (Common Lisp's Roman numerals and English words are not
+implemented).  \texttt{\textasciitilde{}P} consumes its argument, and
+anything not \df{eq?}\ to \texttt{1} is plural; it has no
+\texttt{\textasciitilde{}:P} form that reuses the previous argument.
+\texttt{\textasciitilde{}!}\ prints, in decimal, the \df{object-hash}
+of the argument, preceded by an expression and a space when
+\dffl{fancy-references} is true and there is an expression that
+evaluates to the argument in the current locale, as for an operation
+bound to a global variable: \texttt{CAR 1471}.  The count parameters
+of Common Lisp's \texttt{\textasciitilde{}\%} and
+\texttt{\textasciitilde{}\textasciitilde{}} are ignored, and none of
+its other directives, such as \texttt{\textasciitilde{}T},
+\texttt{\textasciitilde{}*}, \texttt{\textasciitilde{}[},
+\texttt{\textasciitilde{}\{}, \texttt{\textasciitilde{}(} or
+\texttt{\textasciitilde{}\^{}}, exist.
+\begin{verbatim}
+(format #f "~A and ~S" "str" "str")   ; => "str and \"str\""
+(format #f "~5,'0D|~5A|" 42 'ab)      ; => "00042|AB   |"
+(format #f "~X ~8,'0B ~16,6,'0R" 255 5 255)
+                                      ; => "FF 00000101 0000FF"
+(format #f "~D item~P" 2 2)           ; => "2 items"
+\end{verbatim}
+
+% src: format.oak:212
+\op{define-format-control}{character arg-count operation}
+\doc{Defines the \df{format} directive \texttt{\textasciitilde}%
+\emph{character}, replacing any directive, built-in ones included, of
+that character; for a letter, in both cases.  \emph{Arg-count}, 0 or
+1, is how many of \df{format}'s arguments the directive consumes; any
+other count is an error when the directive is used.  \emph{Operation}
+is called with the arguments \emph{parameters}, \emph{colon?},
+\emph{atsign?}, \emph{char} and \emph{stream}, followed by the
+argument when \emph{arg-count} is 1, and writes its output to
+\emph{stream}.  \emph{Parameters} is the list of the directive's
+parameters, \emph{the last written first}: each an integer, a
+character for a quoted one, or \texttt{()} for an empty position.
+\emph{Colon?}\ and \emph{atsign?}\ say whether \texttt{:} and
+\texttt{@} were given, and \emph{char} is the directive character as
+written.}
+\begin{verbatim}
+(define-format-control #\Y 1
+  (lambda (params colon? atsign? char stream arg)
+    (format stream "<~A ~S>" arg params)))
+(format #f "~1,'zY" 'q)   ; => "<Q (#\\z 1)>"
+\end{verbatim}
+
+
+\op{print}{object stream}
+\doc{Writes a representation of \emph{object} to \emph{stream}.  Users
+are encouraged to add informative print methods for types they define.}
+
+\op{define-simple-print-method}{type string}
+\doc{Instructs the printer to include \emph{string} in the printed
+representation of instances of \emph{type}.}
+
+% src: print-list.oak:38
+\op{print-list-end}{tail delimiter? length budget ending stream}
+\doc{The helper \df{print} uses to print a list after its opening
+parenthesis, a method for each kind of \emph{tail}: for a pair it
+prints the \df{car} and goes on with the \df{cdr}, for \texttt{()} it
+writes \emph{ending}, and for any other object it writes
+\texttt{" .\ "}, the object and \emph{ending}.  A type whose instances
+should print differently when they end a list adds a method; promises
+do, so that a lazy list prints as an ordinary list.
+\emph{Delimiter?}\ is true when a parenthesis or space was just
+written, \emph{length} is how many more elements
+\dffl{print-length} allows (\df{\#f} for no limit), \emph{budget} is
+the printer's internal guard against circular lists, and \emph{ending}
+is the string that closes the list, normally \texttt{")"}.  A method
+must write \emph{ending}.}
+\begin{verbatim}
+(define-instance tailer type '() (list object))
+(add-method (print-list-end (tailer) self delimiter? len budget
+                            ending stream)
+  (write-string " &rest" stream)
+  (write-string ending stream))
+(format #f "~S" (list* 1 2 (make tailer)))   ; => "(1 2 &rest)"
+\end{verbatim}
+
+
+\fv{print-radix}
+\doc{The radix in which numbers will be printed.  The default is ten.}
+
+\fv{print-level}
+\doc{The number of levels of list structure to be printed before the
+printer abbreviates.  The default is \df{\#f}, meaning never abbreviate.}
+
+\fv{print-length}
+\doc{The number of elements of a list to be printed before the printer
+abbreviates.  The default is \df{\#f}, meaning never abbreviate.}
+
+\fv{print-escape}
+\doc{This controls whether the printer tries to print things that are
+easy for people to read, or ones that can be read back in to Oaklisp.
+The default is \df{\#t}, meaning to maintain print/read consistency at
+the expense of readability.}
+
+\fv{symbol-slashification-style}
+\doc{This controls the style of printing of symbols when they are
+escaped.  See the implementation manual for details.}
+
+\fv{fraction-display-style}
+\doc{This can be either \df{normal}, \df{fancy} or \df{float}.  In
+these cases, \texttt{(/ -5 3)} would print as either \texttt{-5/3},
+\texttt{-1 2/3} or \texttt{-1.6666666666}, respectively.}

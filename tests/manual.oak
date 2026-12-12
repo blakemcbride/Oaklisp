@@ -1,6 +1,7 @@
-;;; The examples of the manuals (doc/lang, doc/summary), each checked
-;;; against the result the manual states.  Run in user-locale, where
-;;; the manuals' readers start.  modes.test runs it in every mode.
+;;; The examples of the manuals (doc/manual, doc/lang, doc/summary),
+;;; each checked against the result the manual states.  Run in
+;;; user-locale, where the manuals' readers start.  modes.test runs it
+;;; in every mode.
 
 (define (check name got expected)
   (if (equal? got expected)
@@ -137,3 +138,1490 @@
 	    cv1)
 (cmSet-cv1 MyClass2 33)
 (check "class variable" (cmGet-cv1 MyClass2) 33)
+
+;;; The Oaklisp Manual (doc/manual), Part I: the tutorial.  Its
+;;; definitions are written as the tutorial gives them; macros defined
+;;; with DEFINE-SYNTAX are checked from the next file (modes.test).
+
+;; Getting started.
+(check "tutorial: arithmetic"
+       (list (+ 1 2) (* (+ 1 2) (- 10 4)) (max 3 9 4) (expt 2 100) (/ 10 4))
+       '(3 18 9 1267650600228229401496703205376 5/2))
+(define (square n) (* n n))
+(check "tutorial: square" (list (square 12) (square 1/3)) '(144 1/9))
+(check "tutorial: expt 2 64" (format #f "~A" (expt 2 64)) "18446744073709551616")
+
+;; Data, functions and control.
+(check "tutorial: numbers" (list (* 99999999999 99999999999) (+ 1/3 1/6) 0.75)
+       '(9999999999800000000001 1/2 3/4))
+(check "tutorial: radixes" (list #xFF #b1011 #o17 #3r120) '(255 11 15 15))
+(check "tutorial: quote" (list '(a b c) 'square (list 'a (+ 1 2) "c"))
+       '((a b c) square (a 3 "c")))
+(check "tutorial: pairs" (list (cons 1 '(2 3)) (car '(a b c)) (cdr '(a b c)) (cons 1 2))
+       '((1 2 3) a (b c) (1 . 2)))
+(check "tutorial: list operations"
+       (list (length '(a b c)) (append '(1 2) '(3) '(4 5)) (reverse '(1 2 3))
+	     (nth '(a b c) 2) (last '(a b c)) (memq 'c '(a b c d)))
+       '(3 (1 2 3 4 5) (3 2 1) c c (c d)))
+(define total 0)
+(check "tutorial: set!" (set! total (+ total 5)) 5)
+(check "tutorial: let" (let ((a 3) (b 4)) (+ (* a a) (* b b))) 25)
+(check "tutorial: let*" (let* ((a 3) (b (* a 2))) (list a b)) '(3 6))
+(check "tutorial: lambda" ((lambda (x y) (+ x y)) 3 4) 7)
+(check "tutorial: map" (list (map (lambda (x) (* x x)) '(1 2 3 4)) (map + '(1 2 3) '(10 20 30)))
+       '((1 4 9 16) (11 22 33)))
+(define (make-counter)
+  (let ((n 0))
+    (lambda ()
+      (set! n (+ n 1))
+      n)))
+(define c (make-counter))
+(check "tutorial: counter" (let* ((a (c)) (b (c))) (list a b)) '(1 2))
+(define (average first . rest)
+  (/ (apply + first rest)
+     (+ 1 (length rest))))
+(check "tutorial: average" (average 1 2 3 4) 5/2)
+(check "tutorial: truth" (list (eq? '() #f) (if 0 'yes 'no) (memq 'z '(a b c)))
+       '(#t yes ()))
+(define (sign n)
+  (cond ((negative? n) 'minus)
+        ((zero? n) 'zero)
+        (else 'plus)))
+(check "tutorial: cond" (map sign '(-5 0 7)) '(minus zero plus))
+(check "tutorial: case" (case 3 ((1 2) 'low) ((3 4) 'middle) (else 'high)) 'middle)
+(check "tutorial: equality"
+       (list (eq? 'apple 'apple) (eq? "abc" (copy "abc")) (equal? "abc" "abc")
+	     (equal? '(1 (2 3)) (list 1 (list 2 3))) (= 1/2 2/4))
+       '(#t #f #t #t #t))
+(define (factorial n)
+  (if (= n 0)
+      1
+      (* n (factorial (- n 1)))))
+(check "tutorial: factorial" (factorial 25) 15511210043330985984000000)
+(check "tutorial: named let"
+       (let loop ((i 1) (acc '()))
+	 (if (> i 5)
+	     acc
+	     (loop (+ i 1) (cons (* i i) acc))))
+       '(25 16 9 4 1))
+(check "tutorial: dotimes"
+       (let ((s (make string-output-stream)))
+	 (list (dotimes (i 3) (format s "~A " i)) (#^string s)))
+       '(() "0 1 2 "))
+(check "tutorial: dolist"
+       (let ((s (make string-output-stream)))
+	 (list (dolist (x '(a b c)) (format s "~A " x)) (#^string s)))
+       '(() "A B C "))
+(check "tutorial: while" (let ((n 1)) (while (< n 100) (set! n (* n 2))) n) 128)
+(check "tutorial: do" (do ((i 0 (+ i 1)) (sum 0 (+ sum i))) ((= i 5) sum)) 10)
+(check "tutorial: sequences"
+       (list (length "hello") (nth "hello" 1) (reverse #(1 2 3)) (append "abc" "def")
+	     (subseq "hello world" 6 5))
+       '(5 #\e #(3 2 1) "abcdef" "world"))
+(check "tutorial: set! nth" (let ((v (vector 1 2 3))) (set! (nth v 0) 'x) v) #(x 2 3))
+(check "tutorial: sort" (list (sort '(3 1 2) <) (sort (list "pear" "apple" "fig") <))
+       '((1 2 3) ("apple" "fig" "pear")))
+(check "tutorial: association lists"
+       (list (assq 'b '((a . 1) (b . 2))) (cdr (assoc "b" '(("a" . 1) ("b" . 2)))))
+       '((b . 2) 2))
+(check "tutorial: coercers"
+       (list (#^string '(#\o #\a #\k)) (#^symbol "oak") (#^string 'oak) (#^number #\A)
+	     (#^character 97) (#^simple-vector '(1 2 3)))
+       (list "oak" (#^symbol "oak") "OAK" 65 #\a #(1 2 3)))
+(check "tutorial: string->number and format"
+       (list (string->number "1/3") (format #f "~A apples" (* 6 7)))
+       '(1/3 "42 apples"))
+(check "tutorial: ~A and ~S" (format #f "~A and ~S" "text" "text") "text and \"text\"")
+
+;; Types and methods.
+(check "tutorial: types"
+       (list (eq? (get-type 3) fixnum) (eq? (get-type '(1 2)) cons-pair)
+	     (eq? (get-type (get-type 3)) type) (eq? (get-type type) type))
+       '(#t #t #t #t))
+(define-instance area operation)
+(define-instance circle type '(radius) (list object))
+(define-instance rectangle type '(width height) (list object))
+(add-method (initialize (circle radius) self r)
+  (set! radius r)
+  self)
+(add-method (initialize (rectangle width height) self w h)
+  (set! width w)
+  (set! height h)
+  self)
+(add-method (area (circle radius) self)
+  (* 22/7 radius radius))
+(add-method (area (rectangle width height) self)
+  (* width height))
+(check "tutorial: area"
+       (list (area (make circle 7)) (area (make rectangle 3 4))
+	     (map area (list (make circle 1) (make rectangle 2 5))))
+       '(154 12 (22/7 10)))
+(define-instance perimeter operation)
+(add-method (perimeter (object) self)
+  'unknown)
+(add-method (perimeter (circle radius) self)
+  (* 2 22/7 radius))
+(check "tutorial: default method"
+       (list (perimeter (make circle 7)) (perimeter (make rectangle 1 2)) (perimeter 'x))
+       '(44 unknown unknown))
+(define (shape-name s) 'shape)
+(add-method (shape-name (circle) self)
+  'circle)
+(check "tutorial: method on a function"
+       (list (shape-name (make circle 1)) (shape-name (make rectangle 1 1)) (shape-name 3))
+       '(circle shape shape))
+(define-instance tile type '() (list rectangle))
+(add-method (initialize (tile) self side)
+  (^super rectangle initialize self side side))
+(check "tutorial: inheritance" (list (area (make tile 5)) (is-a? (make tile 5) rectangle))
+       '(25 #t))
+(define-instance named type '(name) '())
+(define-instance name-of operation)
+(add-method (name-of (named name) self)
+  name)
+(add-method (initialize (named name) self n)
+  (set! name n)
+  self)
+(define-instance named-circle type '() (list named circle))
+(add-method (initialize (named-circle) self n r)
+  (^super named initialize self n)
+  (^super circle initialize self r))
+(define wheel (make named-circle "wheel" 2))
+(check "tutorial: mixin" (list (name-of wheel) (area wheel)) '("wheel" 88/7))
+(add-method (print (circle radius) self stream)
+  (format stream "#<Circle of radius ~A>" radius))
+(check "tutorial: print method" (format #f "~A" (list (make circle 2) wheel))
+       "(#<Circle of radius 2> #<Circle of radius 2>)")
+(define-instance radius-of settable-operation)
+(add-method (radius-of (circle radius) self)
+  radius)
+(add-method ((setter radius-of) (circle radius) self new)
+  (set! radius new))
+(define c1 (make circle 1))
+(set! (radius-of c1) 10)
+(check "tutorial: settable operation" (area c1) 2200/7)
+(define-instance counted-type type '(count) (list type))
+(define-instance widget counted-type '() (list object))
+(define-instance reset-count! operation)
+(define-instance count-one! operation)
+(define-instance count-of operation)
+(add-method (reset-count! (counted-type count) self)
+  (set! count 0))
+(add-method (count-one! (counted-type count) self)
+  (set! count (+ count 1)))
+(add-method (count-of (counted-type count) self)
+  count)
+(add-method (initialize (widget) self)
+  (count-one! widget)
+  self)
+(reset-count! widget)
+(make widget)
+(make widget)
+(check "tutorial: type variables" (count-of widget) 2)
+
+;; Macros: SWAP! and REPEAT are checked from the next file.
+(define-syntax (swap! a b)
+  (let ((tmp (genvar)))
+    `(let ((,tmp ,a))
+       (set! ,a ,b)
+       (set! ,b ,tmp))))
+(define-syntax (repeat n . body)
+  (let ((i (genvar)))
+    `(dotimes (,i ,n) ,@body)))
+(check "tutorial: backquote" (let ((x 1) (rest '(2 3))) `(a ,x ,@rest b)) '(a 1 2 3 b))
+(check "tutorial: calling an expander"
+       (let ((e ((macro? #*current-locale 'swap!) '(swap! x y))))
+	 (list (car e) (cadr (car (cadr e))) (caddr e) (car (cadddr e)) (cadr (cadddr e))))
+       '(let x (set! x y) set! y))
+(local-syntax (thrice x)
+  `(block ,x ,x ,x))
+(define (count-to-three)
+  (let ((n 0))
+    (thrice (set! n (+ n 1)))
+    n))
+(check "tutorial: local-syntax" (count-to-three) 3)
+
+;; Errors and escapes.
+(define (check-positive n)
+  (if (negative? n)
+      (error "~S is negative." n)
+      n))
+(define (safe-divide a b)
+  (catch-errors (general-error
+                 (lambda (err) 'undefined))
+    (/ a b)))
+(check "tutorial: catch-errors" (list (safe-divide 10 4) (safe-divide 1 0)) '(5/2 undefined))
+(check "tutorial: catch-errors, no function" (catch-errors (general-error) (check-positive -3)) #f)
+(define (error-message thunk)
+  (catch-errors (general-error
+                 (lambda (err)
+                   (let ((s (make string-output-stream)))
+                     (report err s)
+                     (#^string s))))
+    (thunk)))
+(check "tutorial: report" (error-message (lambda () (check-positive -3))) "-3 is negative.")
+(check "tutorial: error-opening"
+       (catch-errors (error-opening (lambda (err) 'no-file))
+	 (open-input-file "/no/such/file"))
+       'no-file)
+(check "tutorial: error types"
+       (map (lambda (thunk) (get-type (catch-errors (general-error (lambda (e) e)) (thunk))))
+	    (list (lambda () (error "x")) (lambda () (car 5))
+		  (lambda () (open-input-file "/no/such/file"))))
+       (list generic-fatal-error operation-not-found error-opening-read))
+(define (ask n)
+  (if (negative? n)
+      (cerror "Use another value." "~S is negative." n)
+      n))
+(check "tutorial: proceed"
+       (bind-error-handler
+	   (generic-proceedable-error
+	    (lambda (err) (proceed err 99)))
+	 (+ 1 (ask -5)))
+       100)
+(check "tutorial: a handler's value"
+       (bind-error-handler
+	   (operation-not-found (lambda (err) 'nothing))
+	 (list (car 5)))
+       '(nothing))
+(define log '())
+(check "tutorial: wind-protect"
+       (list (catch-errors (general-error)
+	       (wind-protect (set! log (cons 'enter log))
+			     (car 5)
+			     (set! log (cons 'leave log))))
+	     log)
+       '(() (leave enter)))
+(check "tutorial: catch"
+       (catch return
+	 (dolist (x '(1 2 -3 4))
+	   (if (negative? x) (return x)))
+	 'none)
+       -3)
+
+;; Programs: files are checked with a string stream here, which reads
+;; as a file does.
+(define (sum-stream s)
+  (iterate loop ((total 0))
+    (let ((x (read s)))
+      (if (eq? x the-eof-token)
+	  total
+	  (loop (+ total x))))))
+(check "tutorial: reading to the end"
+       (let ((out (make string-output-stream)))
+	 (dotimes (i 5)
+	   (format out "~A~%" (* i i)))
+	 (sum-stream (make string-input-stream (#^string out))))
+       30)
+(define (fib n)
+  (if (< n 2)
+      n
+      (+ (fib (- n 1)) (fib (- n 2)))))
+(check "tutorial: fib" (map fib '(10 15 20 25 30)) '(55 610 6765 75025 832040))
+(check "tutorial: argline is a list of strings"
+       (let ((ok #t)) (dolist (a argline ok) (unless (string? a) (set! ok #f))))
+       #t)
+
+;;; The Oaklisp Manual (doc/manual), Part II: the reference entries
+;;; added to the Language Manual's chapters.  Files are written in the
+;;; working directory, named manual-*.
+
+;; Control, types and methods, locales, errors, processes, the user
+;; interface.
+
+;;; Helpers: an error's message, or the value; and the output of a thunk.
+(define (rep thunk)
+  (catch-errors (general-error
+		 (lambda (e)
+		   (let ((s (make string-output-stream)))
+		     (report e s)
+		     (list 'err (#^string s)))))
+    (thunk)))
+(define (capture-out thunk)
+  (let ((old standard-output) (s (make string-output-stream)))
+    (set! standard-output s)
+    (thunk)
+    (set! standard-output old)
+    (#^string s)))
+(define (capture-err thunk)
+  (let ((old standard-error) (s (make string-output-stream)))
+    (set! standard-error s)
+    (thunk)
+    (set! standard-error old)
+    (#^string s)))
+(define (true? x) (if x #t #f))
+
+;;; Visibility in user-locale
+(check "visible: every name" (true? (every? (lambda (n) (or (variable? #*current-locale n) (macro? #*current-locale n))) '(case when letrec define-constant-instance set pset until comment future-obj select-type fselect-type eselect-type efselect-type with-operations ^super has-method? type-pred inverse-type-pred create-accessors create-setters create-locaters variable-length-mixin freeze-in-current-locale identity continuation catch-errors condition proceedable-condition proceedable-mixin fs-error proceedable-fs-error error-opening-read error-opening-write error-opening-append error-changing-directory proceedable-read-error operation-not-found nargs-error show-handlers dump-stack cc export-sharing-cell oaklisp-locale make-architecture architecture-word-size architecture-instructions-per-ref architecture-endian get-time time deep-describe argline get-argline cwd process current-process process-id process-run-fn mutex semaphore mutex-name lwp wait generic-undefined-value if-undefined-value cond-undefined-value when-undefined-value unless-undefined-value while-undefined-value ivar-undefined-value variable-undefined-value fact undefined encapsulate-in encapsulate-out encapsulate-in-out real-op *time mit-block the-runtime))) #t)
+
+;;; when
+(check "when: true" (when (> 2 1) 'a 'b) 'b)
+(check "when: false gives when-undefined-value" (eq? (when #f 'a) when-undefined-value) #t)
+
+;;; case
+(check "case: example 1" (case 3 ((1 2) 'low) ((3 4) 'mid) (else 'high)) 'mid)
+(check "case: example 2 characters" (case #\a ((#\a #\b) 'ab) (else 'other)) 'ab)
+(check "case: example 3 strings never match" (case "a" (("a") 'match) (else 'no-match)) 'no-match)
+(check "case: otherwise" (case 'x ((a) 1) (otherwise 2)) 2)
+(check "case: no clause gives cond-undefined-value" (eq? (case 9 ((1) 'one)) cond-undefined-value) #t)
+(check "case: bignum datum" (case (expt 2 70) ((1180591620717411303424) 'big) (else 'none)) 'big)
+(check "case: fraction datum" (case 1/2 ((1/2) 'half) (else 'no)) 'half)
+(check "case: body value is last form" (case 5 ((5) 'a 'b)) 'b)
+
+;;; until
+(check "until: example, body runs once" (let ((i 10)) (until #t (set! i (+ i 1))) i) 11)
+(check "until: returns #t" (let ((i 0)) (until (> i 3) (set! i (+ i 1)))) #t)
+(check "until: count" (let ((i 0)) (until (> i 3) (set! i (+ i 1))) i) 4)
+
+;;; comment
+(check "comment: yields comment" (comment this is (ignored) 1 2) 'comment)
+
+;;; select-type family
+(define (classify x) (select-type x ((integer) 'int) ((string symbol) 'name) (otherwise 'other)))
+(check "select-type: example" (map classify (list 1 "a" 'b 1/2)) '(int name name other))
+(check "select-type: no clause" (eq? (select-type 1 ((string) 's)) cond-undefined-value) #t)
+(check "select-type: promise not forced" (select-type (delay 5) ((integer) 'int) (otherwise 'other)) 'other)
+(check "fselect-type: example 1" (fselect-type (v (delay 7)) ((integer) (+ v 1))) 8)
+(check "fselect-type: example 2 forcible clause catches unforced" (fselect-type (v (delay 1)) ((forcible) 'forc) ((integer) 'int)) 'forc)
+(check "fselect-type: object clause catches unforced" (fselect-type (v (delay 1)) ((object) 'obj)) 'obj)
+(define fsy (delay "s"))
+(check "fselect-type: variable rebound to forced value" (fselect-type fsy ((string) (is-a? fsy string)) (otherwise 'other)) #t)
+(check "fselect-type: variable itself unchanged" (is-a? fsy string) #f)
+(check "fselect-type: nested promises" (fselect-type (v (delay (delay 2))) ((integer) (list 'int v))) '(int 2))
+(check "fselect-type: otherwise after forcing" (fselect-type (v (delay 'a)) ((integer) 'int) (otherwise (list 'other v))) '(other a))
+(check "fselect-type: other selector forms taken as (var expr)" (fselect-type (delay 1) ((integer) 'int)) 'int)
+(check "eselect-type: match" (eselect-type 3 ((integer) 1)) 1)
+(check "eselect-type: error" (rep (lambda () (eselect-type 'a ((integer) 1)))) '(err "Inappropriate type.
+"))
+(check "efselect-type: forces" (efselect-type (v (delay 3)) ((integer) 'int)) 'int)
+(check "efselect-type: error" (rep (lambda () (efselect-type (v (delay 'a)) ((integer) 'int)))) '(err "Inappropriate type.
+"))
+
+;;; letrec
+(check "letrec: example 1" (letrec ((ev? (lambda (n) (if (zero? n) #t (od? (- n 1))))) (od? (lambda (n) (if (zero? n) #f (ev? (- n 1)))))) (ev? 10)) #t)
+(check "letrec: example 2 shorthand" (letrec (((f n) (if (= n 0) 1 (* n (f (- n 1)))))) (f 5)) 120)
+(check "letrec: example 3 sequential" (letrec ((a 1) (b (+ a 1))) b) 2)
+(check "letrec: later var seen as ()" (letrec ((a b) (b 1)) a) '())
+
+;;; mit-block
+(check "mit-block: example" (mit-block (define a 1) (define (f x) (+ x a)) (define b (f 10)) (list a b)) '(1 11))
+(check "mit-block: mutual recursion" (mit-block (define (ev? n) (if (= n 0) #t (od? (- n 1)))) (define (od? n) (if (= n 0) #f (ev? (- n 1)))) (ev? 6)) #t)
+(check "mit-block: variables undefined until assigned" (mit-block (define a b) (define b 1) (is-a? a undefined)) #t)
+(check "mit-block: no definitions" (mit-block 5) 5)
+(check "mit-block: definitions are local" (mit-block (define mbx-local 2) mbx-local) 2)
+(check "mit-block: local not installed" (variable? #*current-locale 'mbx-local) #f)
+(mit-block (define mba 1) (set! mba 2) (define mbb mba) mbb)
+(check "mit-block: late define is global" (true? (variable? #*current-locale 'mbb)) #t)
+(check "mit-block: duplicate is an error" (car (rep (lambda () (eval '(mit-block (define a 1) (define a 3) a) #*current-locale)))) 'err)
+
+;;; with-operations
+(check "with-operations: example" (with-operations (area) (add-method (area (object) x) (* x x)) (area 3)) 9)
+(check "with-operations: new operation" (with-operations (f) (is-a? f operation)) #t)
+
+;;; set, pset
+(define sx 1)
+(check "set: returns value" (set sx 5) 5)
+(check "set: assigned" sx 5)
+(check "set: place" (let ((p (cons 1 2))) (set (car p) 10) p) '(10 . 2))
+(define a 1) (define b 2)
+(pset (a b) (b a))
+(check "pset: example" (list a b) '(2 1))
+(define pa (list 1))
+(define pold pa)
+(pset (pa 6) ((car pa) 5))
+(check "pset: locations before values" (list pa pold) '(6 (5)))
+(check "pset: value is last stored" (let ((x 1) (y 2)) (pset (x y) (y x))) 1)
+(check "pset: malformed clause" (rep (lambda () (eval '(pset (a)) #*current-locale))) '(err "Malformed PSET clause within (PSET (A))."))
+
+;;; has-method?
+(check "has-method?: pair car" (has-method? pair car) #f)
+(check "has-method?: cons-pair car" (true? (has-method? cons-pair car)) #t)
+(define (sq x) (* x x))
+(check "has-method?: lambda, fixnum" (has-method? fixnum sq) #t)
+(check "has-method?: lambda, abstract integer" (has-method? integer sq) #f)
+(check "has-method?: integer not subtype of object" (subtype? integer object) #f)
+
+;;; ^super
+(define-instance animal type '() (list object))
+(define-instance hound type '() (list animal))
+(define-instance speak operation)
+(add-method (speak (animal) self) 'noise)
+(add-method (speak (hound) self) (list 'woof (^super animal speak self)))
+(check "^super: example" (speak (make hound)) '(woof noise))
+(check "^super: outside a method" (^super animal speak (make hound)) 'noise)
+(define-instance speak2 operation)
+(add-method (speak2 (hound) self) (^super animal speak2 self))
+(check "^super: no method is a proceedable error" (catch-errors (proceedable-error (lambda (e) 'pe)) (speak2 (make hound))) 'pe)
+(check "^super: proceeding returns value" (bind-error-handler (proceedable-error (lambda (e) (proceed e 'v))) (speak2 (make hound))) 'v)
+
+;;; type-pred, inverse-type-pred
+(define hound? (type-pred hound))
+(check "type-pred: example" (map hound? (list (make hound) (make animal) 3)) '(#t #f #f))
+(check "type-pred: forces" ((type-pred integer) (delay 3)) #t)
+(check "type-pred: is-a? does not" (is-a? (delay 3) integer) #f)
+(check "inverse-type-pred: reversed" (map (inverse-type-pred hound) (list (make hound) (make animal) 3)) '(#f #t #t))
+(check "inverse-type-pred: atom?" (list (atom? 1) (atom? '(1))) '(#t #f))
+
+;;; create-accessors / setters / locaters
+(define-instance point type '(x y) (list object))
+(add-method (initialize (point x y) self nx ny) (set! x nx) (set! y ny) self)
+(create-setters point point- x y)
+(define p (make point 1 2))
+(set! (point-x p) 10)
+(check "create-setters: example" (list (point-x p) (point-y p)) '(10 2))
+(check "create-setters: settable" (is-a? point-x settable-operation) #t)
+(define-instance pt1 type '(x y) (list object))
+(add-method (initialize (pt1 x y) self nx ny) (set! x nx) (set! y ny) self)
+(create-accessors pt1 pt1- x y)
+(define p1 (make pt1 1 2))
+(check "create-accessors: read" (list (pt1-x p1) (pt1-y p1)) '(1 2))
+(check "create-accessors: not settable" (car (rep (lambda () (set! (pt1-x p1) 5)))) 'err)
+(define-instance pt3 type '(x y) (list object))
+(add-method (initialize (pt3 x y) self nx ny) (set! x nx) (set! y ny) self)
+(create-locaters pt3 pt3- x y)
+(define p3 (make pt3 1 2))
+(set! (pt3-x p3) 7)
+(let ((l (make-locative (pt3-y p3)))) (set! (contents l) 8))
+(check "create-locaters: set and locate" (list (pt3-x p3) (pt3-y p3)) '(7 8))
+(check "create-locaters: locatable" (is-a? pt3-x locatable-operation) #t)
+(create-accessors pt1 "PT1A-" x)
+(check "create-accessors: string prefix" (pt1a-x p1) 1)
+(check "pset: merely settable location is an error" (car (rep (lambda () (pset ((point-x p) 1))))) 'err)
+
+;;; variable-length-mixin
+(define-instance vt type '(tag) (list variable-length-mixin object))
+(add-method (initialize (vt tag) self n tg) (set! tag tg) self)
+(check "variable-length-mixin: example" (length (make vt 4 'hello)) 4)
+(define-instance vt0 type '() (list variable-length-mixin object))
+(check "variable-length-mixin: zero" (length (make vt0 0)) 0)
+(check "variable-length-mixin: negative" (rep (lambda () (make vt0 -1))) (list 'err (format #f "Negative cell count -1 in (MAKE ~S ...)." vt0)))
+(check "variable-length-mixin: vector and string" (list (subtype? simple-vector variable-length-mixin) (subtype? string variable-length-mixin)) '(#t #t))
+
+;;; undefined values
+(check "undefined: if example" (eq? (if #f 1) if-undefined-value) #t)
+(check "undefined: case example" (eq? (case 9 ((1) 'one)) cond-undefined-value) #t)
+(check "undefined: cond" (eq? (cond (#f 1)) cond-undefined-value) #t)
+(check "undefined: select-type" (eq? (select-type 1 ((string) 1)) cond-undefined-value) #t)
+(check "undefined: unless" (eq? (unless #t 1) unless-undefined-value) #t)
+(check "undefined: while" (eq? (while #f 1) while-undefined-value) #t)
+(define-instance pq type '(a) (list object))
+(define-instance pq-a operation)
+(add-method (pq-a (pq a) self) a)
+(check "undefined: ivar" (eq? (pq-a (make pq)) ivar-undefined-value) #t)
+(check "undefined: all are undefined" (true? (every? (lambda (u) (is-a? u undefined)) (list if-undefined-value cond-undefined-value when-undefined-value unless-undefined-value while-undefined-value ivar-undefined-value variable-undefined-value generic-undefined-value))) #t)
+(check "undefined: print form" (true? (subsequence? "#<Undefined MINE " (format #f "~A" (make undefined 'mine)))) #t)
+(check "undefined: unassigned global" (let ((l (make locale (list oaklisp-locale)))) (set! (variable? l 'qq) t) (is-a? (eval 'qq l) undefined)) #t)
+(check "undefined: arithmetic fails" (car (rep (lambda () (+ 1 if-undefined-value)))) 'err)
+
+;;; identity
+(check "identity: returns arg" (identity 5) 5)
+(check "identity: same object" (eq? (identity car) car) #t)
+
+;;; continuation
+(check "continuation: call/cc gives an operation, not a continuation" (call/cc (lambda (k) (list (is-a? k continuation) (is-a? k operation)))) '(#f #t))
+(check "continuation: is a type" (is-a? continuation type) #t)
+
+;;; define-constant-instance
+(define-constant-instance my-op operation)
+(check "define-constant-instance: made" (is-a? my-op operation) #t)
+(check "define-constant-instance: frozen" (true? (frozen? #*current-locale 'my-op)) #t)
+(define keep-my-op my-op)
+(define-constant-instance my-op operation)
+(check "define-constant-instance: kept when type matches" (eq? keep-my-op my-op) #t)
+
+;;; oaklisp-locale
+(check "oaklisp-locale: example shares cells" (eq? (variable? oaklisp-locale 'car) (variable? system-locale 'car)) #t)
+(check "oaklisp-locale: no internals" (variable? oaklisp-locale 'make-queue) #f)
+(check "oaklisp-locale: system has them" (true? (variable? system-locale 'make-queue)) #t)
+(check "oaklisp-locale: frozen status shared" (true? (frozen? oaklisp-locale 'car)) #t)
+(check "oaklisp-locale: is a locale" (is-a? oaklisp-locale locale) #t)
+
+;;; export-sharing-cell
+(define src (make locale (list oaklisp-locale)))
+(define dst (make locale (list oaklisp-locale)))
+(capture-err (lambda () (eval '(define v 10) src)))
+(check "export-sharing-cell: returns a locative" (is-a? (export-sharing-cell src dst 'v) locative) #t)
+(eval '(set! v 20) dst)
+(check "export-sharing-cell: example" (eval 'v src) 20)
+(check "export-sharing-cell: same cell" (eq? (variable-here? src 'v) (variable-here? dst 'v)) #t)
+(define esc-r 'unset)
+(define esc-w (capture-err (lambda () (set! esc-r (export-sharing-cell src dst 'not-there)))))
+(check "export-sharing-cell: missing gives #f" esc-r #f)
+(check "export-sharing-cell: missing warns" (true? (subsequence? "NOT-THERE not found in" esc-w)) #t)
+(capture-err (lambda () (set! esc-r (export-sharing-cell src dst 'car))))
+(check "export-sharing-cell: superiors not searched" esc-r #f)
+;; DEFINE-CONSTANT is DEFINE and FREEZE-IN-CURRENT-LOCALE; evaluated in
+;; pieces so that an executable, which cannot run bytecode, can do it.
+(capture-err (lambda () (eval '(define fv 10) src)))
+(bind ((#*current-locale src)) (freeze-in-current-locale 'fv))
+(export-sharing-cell src dst 'fv)
+(check "export-sharing-cell: frozen status not carried" (list (true? (frozen? src 'fv)) (true? (frozen? dst 'fv))) '(#t #f))
+
+;;; freeze-in-current-locale, the-runtime, cc
+(define zz 3)
+(check "freeze: not frozen before" (frozen? #*current-locale 'zz) #f)
+(freeze-in-current-locale 'zz)
+(check "freeze: frozen after" (true? (frozen? #*current-locale 'zz)) #t)
+(check "freeze: value substituted" (cc 'zz) '((load-imm-fix 3) (return)))
+(check "freeze: not installed is an error" (car (rep (lambda () (freeze-in-current-locale 'no-such-var-here)))) 'err)
+(check "cc: example 1" (cc '(+ 1 2)) '((load-imm-fix 3) (return)))
+(define-constant k 1)
+(check "cc: example 2" (cc 'k) '((load-imm-fix 1) (return)))
+(check "cc: example 3 the-runtime" (cc '(the-runtime k)) '((load-glo-con k) (return)))
+(check "the-runtime: value" (the-runtime k) 1)
+
+;;; catch-errors
+(check "catch-errors: example 1" (catch-errors (general-error) (error "boom")) #f)
+(check "catch-errors: example 2" (catch-errors (general-error (lambda (e) 'caught)) (car 5)) 'caught)
+(check "catch-errors: example 3" (catch-errors (general-error (lambda (e) 'err) (lambda (v) (list 'ok v))) 42) '(ok 42))
+(check "catch-errors: no error" (catch-errors (general-error) 42) 42)
+(check "catch-errors: value-op not used on error" (catch-errors (general-error (lambda (e) 'err) (lambda (v) (list 'ok v))) (car 5)) 'err)
+(check "catch-errors: other types pass" (rep (lambda () (catch-errors (operation-not-found (lambda (e) 'onf)) (error "x")))) '(err "x"))
+(check "catch-errors: error-op error not caught here" (rep (lambda () (catch-errors (general-error (lambda (e) (error "second"))) (error "first")))) '(err "second"))
+(check "catch-errors: proceed just returns" (catch-errors (general-error (lambda (e) (proceed e 99))) (list 'resumed (cerror "Use a value." "bad"))) 99)
+(define (message-of thunk)
+  (catch-errors (general-error
+		 (lambda (e)
+		   (let ((s (make string-output-stream)))
+		     (report e s)
+		     (#^string s))))
+    (thunk) #f))
+(check "catch-errors: message-of example" (message-of (lambda () (error "x is ~A" 1))) "x is 1")
+
+;;; show-handlers
+(check "show-handlers: example" (true? (subsequence? ": Return a value.
+" (capture-out (lambda () (error-return "Return a value." (show-handlers)))))) #t)
+(check "show-handlers: header" (true? (subsequence? "Active handlers:" (capture-out (lambda () (show-handlers))))) #t)
+
+;;; condition types
+(check "types: hierarchy" (list (subtype? general-error condition) (subtype? generic-fatal-error general-error) (subtype? proceedable-error general-error) (subtype? proceedable-error proceedable-mixin) (subtype? generic-proceedable-error proceedable-error) (subtype? operation-not-found proceedable-error) (subtype? nargs-error proceedable-error) (subtype? proceedable-fs-error proceedable-error) (subtype? proceedable-fs-error fs-error) (subtype? error-opening proceedable-fs-error) (subtype? error-opening-read error-opening) (subtype? error-opening-write error-opening) (subtype? error-opening-append error-opening) (subtype? error-changing-directory proceedable-fs-error) (subtype? proceedable-read-error proceedable-error) (subtype? proceedable-read-error read-error) (subtype? fs-error general-error) (subtype? read-error general-error) (subtype? unexpected-eof read-error) (subtype? proceedable-condition condition) (subtype? proceedable-condition proceedable-mixin)) '(#t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t))
+(check "types: proceedable-condition is not an error" (subtype? proceedable-condition general-error) #f)
+(define-instance my-cond type '() (list condition object))
+(check "condition: example unhandled is ignored" (signal my-cond) #f)
+(check "condition: example caught" (catch-errors (my-cond (lambda (e) 'got)) (signal my-cond) 'not) 'got)
+(check "condition: general-error handler misses it" (catch-errors (general-error (lambda (e) 'got)) (signal my-cond) 'not) 'not)
+(check "condition: condition handler sees errors" (catch-errors (condition (lambda (e) 'cond)) (error "x")) 'cond)
+(define-instance my-pcond type '() (list proceedable-condition object))
+(check "proceedable-condition: unhandled is ignored" (signal my-pcond "Give it.") #f)
+(check "proceedable-condition: no proceed method" (car (rep (lambda () (catch-errors (my-pcond (lambda (e) (proceed e 1))) (signal my-pcond "Give it."))))) 'err)
+(check "proceedable-error: make with message" (is-a? (make proceedable-error "msg") proceedable-mixin) #t)
+(check "proceed: one value" (car (rep (lambda () (catch-errors (general-error (lambda (e) (proceed e))) (cerror "c" "x"))))) 'err)
+(check "error-opening-read: caught as fs-error" (catch-errors (fs-error (lambda (e) (list 'fs (is-a? e error-opening-read)))) (open-input-file "/nonexistent/zz")) '(fs #t))
+(check "error-opening-read: report" (rep (lambda () (open-input-file "/nonexistent/zz"))) '(err "Unable to open \"/nonexistent/zz\" for READ access.
+"))
+(check "error-opening-write" (catch-errors (error-opening-write (lambda (e) 'eow)) (open-output-file "/nonexistent/zz")) 'eow)
+(check "error-opening-append" (catch-errors (error-opening-append (lambda (e) 'eoa)) (open-output-file-append "/nonexistent/zz")) 'eoa)
+(with-open-file (s "manual-a.txt" out) (write-string "x" s))
+(check "error-opening-read: proceed with a file name" (bind-error-handler (error-opening-read (lambda (e) (proceed e "manual-a.txt"))) (let ((s (open-input-file "/nonexistent/zz"))) (close s) 'opened)) 'opened)
+(check "error-changing-directory: signaled" (catch-errors (error-changing-directory (lambda (e) 'ecd)) (set! (cwd) "/nonexistent/zz")) 'ecd)
+(check "error-changing-directory: report" (rep (lambda () (set! (cwd) "/nonexistent/zz"))) '(err "Unable to change to directory \"/nonexistent/zz\".
+"))
+(check "proceedable-read-error: example" (bind-error-handler (proceedable-read-error (lambda (e) (proceed e #f))) (read (make string-input-stream ") 5"))) 5)
+(check "proceedable-read-error: misplaced dot" (catch-errors (proceedable-read-error (lambda (e) 'pre)) (read (make string-input-stream ". 5"))) 'pre)
+(check "proceedable-read-error: unknown # construct" (catch-errors (proceedable-read-error (lambda (e) 'pre)) (read (make string-input-stream "#<"))) 'pre)
+(check "operation-not-found: example" (bind-error-handler (operation-not-found (lambda (e) (proceed e 'none))) (list 'got (car 5))) '(got none))
+(check "operation-not-found: report" (rep (lambda () (car 5))) (list 'err (format #f "no method for ~A with 1 arg: 5.~%" car)))
+(define (one x) x)
+(check "nargs-error: caught" (catch-errors (nargs-error (lambda (e) 'nargs)) (one 1 2)) 'nargs)
+(check "nargs-error: report" (rep (lambda () (one 1 2))) (list 'err (format #f "1 argument required by ~A, 2 received: 1, 2.~%" one)))
+(check "nargs-error: proceed" (bind-error-handler (nargs-error (lambda (e) (proceed e 'dflt))) (list 'got (one))) '(got dflt))
+
+;;; encapsulation
+(define tsq (encapsulate-in-out sq))
+(check "encapsulate-in-out: value" (let ((v #f)) (capture-err (lambda () (set! v (tsq 3)))) v) 9)
+(check "encapsulate-in-out: messages" (capture-err (lambda () (tsq 3))) (format #f "~&Enter ~A with (3).~%~&Exit ~A with 9.~%" sq sq))
+(check "encapsulate-in: message" (capture-err (lambda () ((encapsulate-in sq) 2))) (format #f "~&Enter ~A with (2)~%" sq))
+(check "encapsulate-out: message" (capture-err (lambda () ((encapsulate-out sq) 2))) (format #f "~&Exit ~A with 4.~%" sq))
+(check "encapsulate: prints as Traced" (true? (subsequence? "#<Traced " (format #f "~A" tsq))) #t)
+(check "real-op: example" (eq? (real-op (encapsulate-in tsq)) sq) #t)
+(check "real-op: plain op" (eq? (real-op sq) sq) #t)
+(check "encapsulate: setter and locater" (let ((op (encapsulate-in-out car))) (list (eq? (setter op) (setter car)) (eq? (locater op) (locater car)))) '(#t #t))
+
+;;; deep-describe
+(define dd-ret #f)
+(define dd-out (capture-out (lambda () (set! dd-ret (deep-describe p1)))))
+(check "deep-describe: returns object" (eq? dd-ret p1) #t)
+(check "deep-describe: lists ivars" (list (true? (subsequence? " from #<Type PT1 " dd-out)) (true? (subsequence? "    X : 1" dd-out)) (true? (subsequence? "    Y : 2" dd-out))) '(#t #t #t))
+(check "deep-describe: fixnum is described as a number" (true? (subsequence? "5 is of type #<Type FIXNUM" (capture-out (lambda () (deep-describe 5))))) #t)
+
+;;; get-time, time, *time, fact
+(check "get-time: fixnum" (fixnum? (get-time)) #t)
+(check "get-time: nondecreasing" (let ((a (get-time))) (<= a (get-time))) #t)
+(check "time: example gives a number" (let ((r (time (10) (fact 100)))) (and (number? r) (>= r 0))) #t)
+(check "*time: zero is an error" (car (rep (lambda () (*time (lambda () 1) 0)))) 'err)
+(check "fact: example" (list (fact 0) (fact 25)) '(1 15511210043330985984000000))
+(check "fact: 5" (fact 5) 120)
+(check "fact: negative" (rep (lambda () (fact -1))) '(err "FACT of the negative number -1."))
+
+;;; argline
+(check "argline: strings after --" (every? string? argline) #t)
+(check "argline: this run" (true? (member "--exit" argline)) #t)
+(check "get-argline: same" (get-argline) argline)
+
+;;; architectures
+(check "make-architecture: example" (make-architecture 64 4 'little) '((word-size . 64) (instructions-per-ref . 4) (endian . little)))
+(check "architecture-name: example" (architecture-name (make-architecture 32 2 #f)) "bc2-32")
+(check "architecture-endian: example" (architecture-endian (parse-architecture-name "bc2-64")) #f)
+(check "architecture accessors" (let ((a (make-architecture 64 2 'big))) (list (architecture-word-size a) (architecture-instructions-per-ref a) (architecture-endian a))) '(64 2 big))
+(check "make-architecture: 4 needs 64" (car (rep (lambda () (make-architecture 32 4 'big)))) 'err)
+(check "make-architecture: word size" (car (rep (lambda () (make-architecture 16 2 'big)))) 'err)
+(check "make-architecture: endian" (car (rep (lambda () (make-architecture 64 2 'middle)))) 'err)
+
+;;; processes
+(check "current-process: is a process" (is-a? (current-process) process) #t)
+(check "process-id: fixnum" (fixnum? (process-id (current-process))) #t)
+(define pr1 (make process))
+(define pr2 (make process))
+(check "process-id: next id" (= (+ 1 (process-id pr1)) (process-id pr2)) #t)
+(check "process-run-fn: returns ()" (process-run-fn (lambda () #t) '()) '())
+(pause)
+(check "process-run-fn: example" (let ((r '())) (process-run-fn (lambda (a b) (set! r (list a b))) '(1 2)) (pause) r) '(1 2))
+(check "process-run-fn: other process" (let ((r #f)) (process-run-fn (lambda () (set! r (process-id (current-process)))) '()) (pause) (and r (not (= r (process-id (current-process)))))) #t)
+(check "mutex: anonymous name" (mutex-name (make mutex)) #f)
+(check "mutex-name: settable" (let ((m (make mutex))) (set! (mutex-name m) 'mine) (mutex-name m)) 'mine)
+(check "mutex-name: make-named-mutex" (mutex-name (make-named-mutex 'abc)) 'abc)
+
+;;; semaphores
+(define s (make semaphore))
+(check "semaphore: signal returns ()" (signal s) '())
+(check "semaphore: wait after signal" (wait s) '())
+(check "semaphore: deadlock" (rep (lambda () (wait s))) '(err "Deadlock: no process is left to signal the semaphore.
+"))
+(define s2 (make semaphore))
+(process-run-fn (lambda () (signal s2)) '())
+(check "semaphore: example" (wait s2) '())
+
+;;; future-obj
+(define f (make future-obj (lambda () (+ 1 2))))
+(check "future-obj: example force" (force f) 3)
+(check "future-obj: example auto force" (+ f 1) 4)
+(check "future-obj: delay and future make them" (list (is-a? (delay 1) future-obj) (is-a? (future 1) future-obj)) '(#t #t))
+(check "future-obj: forcible, not promise" (list (is-a? (delay 1) forcible) (is-a? (delay 1) promise)) '(#t #f))
+(define fcnt 0)
+(define fh (make future-obj (lambda () (set! fcnt (+ fcnt 1)) fcnt)))
+(force fh) (force fh)
+(check "future-obj: computed once" fcnt 1)
+(define fg (make future-obj (lambda () (error "inside"))))
+(check "future-obj: error on force" (rep (lambda () (force fg))) '(err "The future's computation failed: inside
+"))
+(check "future-obj: error on every force" (rep (lambda () (force fg))) '(err "The future's computation failed: inside
+"))
+
+;;; cwd (last: it changes the working directory)
+(check "cwd: initially #f" (cwd) #f)
+(check "cwd: set returns #t" (set! (cwd) ".") #t)
+(check "cwd: value is the string given" (cwd) ".")
+(check "cwd: relative names resolved there" (let ((x (open-input-file "manual-a.txt"))) (close x) 'opened) 'opened)
+(check "cwd: string only" (car (rep (lambda () (set! (cwd) 'foo)))) 'err)
+(check "cwd: proceed with another directory" (bind-error-handler (error-changing-directory (lambda (e) (proceed e "."))) (set! (cwd) "/nonexistent")) #t)
+(check "cwd: after proceed" (cwd) ".")
+
+;;; signal, pause, future (names outside names-A.txt)
+(define-instance my-err type '(what) (list general-error object))
+(add-method (initialize (my-err what) self w) (set! what w) (^super general-error initialize self))
+(add-method (report (my-err what) self s) (format s "my-err about ~S.~%" what))
+(check "signal: example" (catch-errors (my-err (lambda (e) 'handled)) (signal my-err 'foo)) 'handled)
+(check "signal: report" (rep (lambda () (signal my-err 'foo))) '(err "my-err about FOO.
+"))
+(check "signal: handler value returned" (bind-error-handler (my-err (lambda (e) 'v)) (signal my-err 'foo)) 'v)
+(check "signal: innermost handler" (bind-error-handler (my-err (lambda (e) 'outer)) (bind-error-handler (general-error (lambda (e) 'inner)) (signal my-err 'foo))) 'inner)
+(check "pause: lets queued process run" (let ((r #f)) (process-run-fn (lambda () (set! r 'ran)) '()) (pause) r) 'ran)
+(check "future: example" (force (future (* 6 7))) 42)
+(check "future: is a future-obj" (is-a? (future 1) future-obj) #t)
+(check "future: error on force" (rep (lambda () (force (future (error "in future"))))) '(err "The future's computation failed: in future
+"))
+
+;; Numbers, equality, sequences, characters, strings and symbols, hash
+;; tables, streams, the reader and the printer.
+
+;; Helpers: FAILS? is true when THUNK signals an error; ERRMSG is the
+;; error's message; ID hides a constant from the compiler's folding.
+(define (fails? thunk)
+  (catch-errors (general-error (lambda (e) #t))
+    (thunk)
+    #f))
+(define (errmsg thunk)
+  (catch-errors (general-error
+		 (lambda (e)
+		   (let ((s (make string-output-stream)))
+		     (report e s)
+		     (#^string s))))
+    (thunk)
+    #f))
+(define (id x) x)
+(define (contains? s sub) (if (subsequence? sub s) #t #f))
+(define (str . chars) (#^string chars))
+(define (io-dir) "")
+(define (io-file name) (append (io-dir) name))
+(define (file-chars name)
+  (with-open-file (s (io-file name) in)
+    (iterate aux ((l '()))
+      (let ((c (read-char s)))
+	(if (eq? c the-eof-token)
+	    (#^string (reverse l))
+	    (aux (cons c l)))))))
+(define (char< a b) (< (#^number a) (#^number b)))
+
+;;; Numeric types
+
+(check "number: fixnum is a number" (is-a? 5 number) #t)
+(check "number: coercer leaves a number" (#^number 5) 5)
+(check "number: coercer gives char code" (#^number #\a) 97)
+(check "rational: fraction is rational" (is-a? 1/2 rational) #t)
+(check "rational: subtype of real" (subtype? rational real) #t)
+(check "integer: subtype of rational" (subtype? integer rational) #t)
+(check "integer: fixnum subtype" (subtype? fixnum integer) #t)
+(check "integer: bignum subtype" (subtype? bignum integer) #t)
+(check "fixnum: most-positive is fixnum" (fixnum? most-positive-fixnum) #t)
+(check "fixnum: most-positive+1 is not" (fixnum? (+ 1 most-positive-fixnum)) #f)
+(check "fixnum: range on this 64-bit build" (list most-negative-fixnum most-positive-fixnum)
+       (list (- (expt 2 61)) (- (expt 2 61) 1)))
+(check "fixnum: eq? by value" (eq? (+ (id 1) 1) 2) #t)
+(check "bignum: 2^100 is a bignum" (is-a? (expt 2 100) bignum) #t)
+(check "bignum: back to fixnum" (fixnum? (- (+ most-positive-fixnum 1) 1)) #t)
+(check "bignum: not eq?" (eq? (expt 2 100) (expt 2 100)) #f)
+(check "bignum: =" (= (expt 2 100) (expt 2 100)) #t)
+(check "bignum: eqv?" (eqv? (expt 2 100) (expt 2 100)) #t)
+(check "bignum: equal?" (equal? (expt 2 100) (expt 2 100)) #t)
+(check "fraction: type" (is-a? 1/2 fraction) #t)
+(check "fraction: lowest terms when read" (read (make string-input-stream "6/4")) 3/2)
+(check "fraction: (/ 6 -4)" (/ (id 6) -4) -3/2)
+(check "fraction: positive denominator" (denominator (/ (id 1) -2)) 2)
+(check "fraction: (/ 6 3) is a fixnum" (fixnum? (/ (id 6) 3)) #t)
+(check "complex: type" (is-a? #c(3 4) complex) #t)
+(check "complex: is a number" (is-a? #c(3 4) number) #t)
+(check "complex: not a real" (is-a? #c(3 4) real) #f)
+(check "complex: #c(3 0) reads as 3" (read (make string-input-stream "#c(3 0)")) 3)
+(check "complex: i*i = -1" (* #c(0 1) (id #c(0 1))) -1)
+(check "complex: printed" (format #f "~S" #c(3 4)) "#C(3 4)")
+(check "complex: default display style" #*complex-display-style 'structure)
+(check "complex: i-notation" (bind ((#*complex-display-style 'i-notation)) (format #f "~A" #c(3 4))) "3+4i")
+(check "float: no instances, 1 is not one" (is-a? 1 float) #f)
+
+;;; Numeric predicates
+
+(check "integer?: fixnum" (integer? 5) #t)
+(check "integer?: bignum" (integer? (expt 2 70)) #t)
+(check "integer?: fraction" (integer? 1/2) #f)
+(check "integer?: symbol" (integer? 'a) #f)
+(check "fixnum?: fixnum" (fixnum? 5) #t)
+(check "fixnum?: bignum" (fixnum? (expt 2 70)) #f)
+(check "fixnum?: symbol" (fixnum? 'a) #f)
+(check "exact?: integer" (exact? 5) #t)
+(check "exact?: fraction" (exact? 1/2) #t)
+(check "exact?: complex" (exact? #c(1/2 1)) #t)
+(check "exact?: non-number is an error" (fails? (lambda () (exact? (id 'a)))) #t)
+(check "inexact?: integer" (inexact? 5) #f)
+(check "inexact?: complex" (inexact? #c(1/2 1)) #f)
+(check "inexact?: non-number is an error" (fails? (lambda () (inexact? (id 'a)))) #t)
+
+;;; !=
+
+(check "!=: unequal" (!= (id 1) 2) #t)
+(check "!=: equal" (!= (id 1) 1) #f)
+(check "!=: bignums" (!= (expt 2 70) (expt 2 70)) #f)
+(check "!=: fractions" (!= (id 1/2) 1/2) #f)
+(check "!=: symbols are an error" (fails? (lambda () (!= (id 'a) (id 'b)))) #t)
+
+;;; Arithmetic
+
+(check "remainder: (remainder -7 2)" (remainder (id -7) 2) -1)
+(check "remainder: (modulo -7 2)" (modulo (id -7) 2) 1)
+(check "remainder: (remainder 7 -2)" (remainder (id 7) -2) 1)
+(check "remainder: (modulo 7 -2)" (modulo (id 7) -2) -1)
+(check "remainder: (remainder 7 2)" (remainder (id 7) 2) 1)
+(check "remainder: rationals" (remainder (id 7/2) 1) 1/2)
+(check "remainder: negative rational" (remainder (id -7/2) 1) -1/2)
+(check "remainder: bignum" (remainder (- (expt 2 70)) 7) -2)
+(check "remainder: zero divisor" (fails? (lambda () (remainder (id 7) (id 0)))) #t)
+(check "div/mod: warning, value, self-replacement"
+       (let ((old standard-error)
+	     (s (make string-output-stream)))
+	 (set! standard-error s)
+	 (let* ((q (div (id 7) 2))
+		(m (mod (id -7) 2))
+		(w (#^string s)))
+	   (set! standard-error old)
+	   (list q m
+		 (contains? w "Warning: DIV is obsolete, use QUOTIENT instead.")
+		 (contains? w "Warning: MOD is obsolete, use MODULO instead.")
+		 (eq? div quotient) (eq? mod modulo))))
+       (list 3 1 #t #t #t #t))
+(check "signum: negative" (signum (id -5)) -1)
+(check "signum: zero" (signum (id 0)) 0)
+(check "signum: fraction" (signum (id 1/3)) 1)
+(check "signum: bignum" (signum (- (expt 2 80))) -1)
+(check "signum: complex 3+4i" (signum #c(3 4)) #c(3/5 4/5))
+(check "signum: complex 1+i is an error" (fails? (lambda () (signum (id #c(1 1))))) #t)
+(check "sqrt: 16" (sqrt (id 16)) 4)
+(check "sqrt: 9/4" (sqrt (id 9/4)) 3/2)
+(check "sqrt: -4" (sqrt (id -4)) #c(0 2))
+(check "sqrt: -9/4" (sqrt (id -9/4)) #c(0 3/2))
+(check "sqrt: 3+4i" (sqrt (id #c(3 4))) #c(2 1))
+(check "sqrt: 3^80" (sqrt (expt 3 80)) (expt 3 40))
+(check "sqrt: 0" (sqrt (id 0)) 0)
+(check "sqrt: 2 message" (errmsg (lambda () (sqrt (id 2))))
+       "SQRT of 2 is not exact, and this Oaklisp has no floats.")
+(check "sqrt: 1/2 is an error" (fails? (lambda () (sqrt (id 1/2)))) #t)
+(check "factor: 360" (factor (id 360)) '(5 3 3 2 2 2))
+(check "factor: -12" (factor (id -12)) '(-1 3 2 2))
+(check "factor: 97" (factor (id 97)) '(97))
+(check "factor: 1" (factor (id 1)) '())
+(check "factor: 0 is an error" (fails? (lambda () (factor (id 0)))) #t)
+(check "factor: big prime factor" (factor (id 2000006)) '(1000003 2))
+(check "conjugate: complex" (conjugate (id #c(3 4))) #c(3 -4))
+(check "conjugate: integer" (conjugate (id 5)) 5)
+(check "conjugate: fraction" (conjugate (id 1/2)) 1/2)
+
+;;; equal?
+
+(check "equal?: example 1" (equal? '(1 "a" #(2)) (list 1 "a" (vector 2))) #t)
+(check "equal?: example 2" (equal? '(1 2) (vector 1 2)) #f)
+(check "equal?: example 3" (equal? "abc" "ABC") #f)
+(check "equal?: example 4" (equal? (expt 2 100) (expt 2 100)) #t)
+(check "equal?: strings" (equal? "abc" (str #\a #\b #\c)) #t)
+(check "equal?: vectors" (equal? (vector 1 2) (vector 1 2)) #t)
+(check "equal?: fractions" (equal? (/ (id 1) 2) 1/2) #t)
+(check "equal?: complex" (equal? (sqrt (id -4)) #c(0 2)) #t)
+(check "equal?: other objects by eq?" (equal? (make-eq-hash-table) (make-eq-hash-table)) #f)
+(check "equal?: promise second" (equal? 3 (delay 3)) #t)
+(check "equal?: promise first" (equal? (delay 3) 3) #t)
+(check "equal?: circular list is an error"
+       (fails? (lambda () (let ((a (list 1 2)) (b (list 1 2)))
+			    (set! (cdr (cdr a)) a)
+			    (set! (cdr (cdr b)) b)
+			    (equal? a b))))
+       #t)
+
+;;; Sequence types
+
+(check "sequence: list" (is-a? '(1) sequence) #t)
+(check "sequence: string" (is-a? "a" sequence) #t)
+(check "sequence: vector" (is-a? (vector) sequence) #t)
+(check "sequence: number" (is-a? 5 sequence) #f)
+(check "vector-type: simple-vector" (subtype? simple-vector vector-type) #t)
+(check "vector-type: string" (subtype? string vector-type) #t)
+(check "vector-type: subtype of sequence" (subtype? vector-type sequence) #t)
+(check "vector-type: vector? of a string" (vector? "a") #t)
+(check "vector-type: list is not one" (is-a? '(1) vector-type) #f)
+(check "vector-type: print" (format #f "~S" (vector 1 "a")) "#(1 \"a\")")
+(check "cons-pair: type of a cons" (get-type (cons 1 2)) cons-pair)
+(check "cons-pair: subtype of pair" (subtype? cons-pair pair) #t)
+(check "cons-pair: make" (make cons-pair 1 2) '(1 . 2))
+(check "null-type: type of ()" (get-type '()) null-type)
+(check "null-type: subtype of list-type" (subtype? null-type list-type) #t)
+(check "null-type: () is not a pair" (is-a? '() pair) #f)
+
+;;; Sequence operations
+
+(check "first: list" (first '(a b c)) 'a)
+(check "second: list" (second '(a b c)) 'b)
+(check "third: list" (third '(a b c)) 'c)
+(check "fourth..tenth"
+       (let ((l '(1 2 3 4 5 6 7 8 9 10)))
+	 (list (fourth l) (fifth l) (sixth l) (seventh l) (eighth l) (ninth l) (tenth l)))
+       '(4 5 6 7 8 9 10))
+(check "first: string" (first "abc") #\a)
+(check "second: vector" (second (vector 1 2 3)) 2)
+(check "fourth: past the end" (fails? (lambda () (fourth (id '(1 2 3))))) #t)
+(check "first: not settable" (fails? (lambda () (let ((x (list 1 2))) (set! (first x) 9) x))) #t)
+(check "head: list" (head '(1 2 3 4) 2) '(1 2))
+(check "head: string" (head "abcd" 2) "ab")
+(check "head: vector 0" (head (vector 1 2 3) 0) (vector))
+(check "head: past the end" (fails? (lambda () (head (id '(1 2)) 3))) #t)
+(check "head: not settable" (fails? (lambda () (let ((l (list 1 2 3))) (set! (head l 1) '(z)) l))) #t)
+(check "subseq: list example" (subseq '(a b c d e) 1 3) '(b c d))
+(check "subseq: string example" (subseq "abcde" 1 3) "bcd")
+(check "subseq: vector" (subseq (vector 1 2 3 4) 2 2) (vector 3 4))
+(check "subseq: copy of whole" (let* ((x (list 1 2 3)) (y (subseq x 0 3))) (list (equal? x y) (eq? x y))) '(#t #f))
+(check "subseq: list out of range" (errmsg (lambda () (subseq (id '(1 2 3)) 2 5)))
+       "Index 7 into (1 2 3) out of bounds.")
+(check "subseq: string out of range" (fails? (lambda () (subseq (id "abc") 2 5))) #t)
+(check "subseq: negative start" (fails? (lambda () (subseq (id "abc") -1 2))) #t)
+(check "fill!: list" (fill! (list 1 2 3) 0) '(0 0 0))
+(check "fill!: vector" (fill! (vector 1 2 3) 'x) (vector 'x 'x 'x))
+(check "fill!: string" (fill! (make-string 3) #\z) "zzz")
+(check "fill!: returns its argument" (let ((v (vector 1 2))) (eq? v (fill! v 0))) #t)
+(check "fill!: non-char into string" (fails? (lambda () (fill! (copy "abc") 1))) #t)
+(check "subsequence?: string" (subsequence? "lo w" "hello world") 3)
+(check "subsequence?: not found" (subsequence? "xyz" "hello world") #f)
+(check "subsequence?: list in vector" (subsequence? '(2 3) (vector 1 2 3)) 1)
+(check "subsequence?: empty" (subsequence? '() '(1 2 3 4)) 0)
+(check "subsequence?: equal? elements" (subsequence? '("b") '("a" "b")) 1)
+(check "subsequence?: longer than s2" (subsequence? "abcd" "abc") #f)
+(check "sort: example list" (sort '(3 1 2) <) '(1 2 3))
+(check "sort: example vector" (sort (vector 3 1 2) <) (vector 1 2 3))
+(check "sort: example stable"
+       (sort '((b . 1) (a . 1) (c . 0)) (lambda (x y) (< (cdr x) (cdr y))))
+       '((c . 0) (b . 1) (a . 1)))
+(check "sort: non-strict reverses ties"
+       (sort '((b . 1) (a . 1) (c . 0)) (lambda (x y) (<= (cdr x) (cdr y))))
+       '((c . 0) (a . 1) (b . 1)))
+(check "sort: string" (sort "hello" char<) "ehllo")
+(check "sort: copies" (let* ((x (list 3 1 2)) (y (sort x <))) (list x y)) '((3 1 2) (1 2 3)))
+(check "sort: empty" (sort '() <) '())
+(check "sort!: vector in place" (let* ((x (vector 3 1 2)) (y (sort! x <))) (list x (eq? x y))) (list (vector 1 2 3) #t))
+(check "sort!: list relinked" (let* ((x (list 3 1 2)) (y (sort! x <))) (list x y)) '((3) (1 2 3)))
+(check "sort!: string in place" (let ((s (copy "cab"))) (sort! s char<) s) "abc")
+(check "remove: example list" (remove '(a b a c) 'a) '(b c))
+(check "remove: example string" (remove "banana" #\a) "bnn")
+(check "remove: eq? test" (remove '("a" "b") "a") '("a" "b"))
+(check "remove: always copies" (let* ((x (list 1 2 3)) (y (remove x 9))) (list (equal? x y) (eq? x y))) '(#t #f))
+(check "remove: vector unsupported" (fails? (lambda () (remove (id (vector 1 2 1)) 1))) #t)
+(check "remove-if: example" (remove-if '(1 2 3 4 5) odd?) '(2 4))
+(check "remove-if: empty" (remove-if '() odd?) '())
+(check "remove-if: string unsupported" (fails? (lambda () (remove-if (id "a1") odd?))) #t)
+
+;;; List constructors
+
+(check "list*: example 1" (list* 1 2 '(3 4)) '(1 2 3 4))
+(check "list*: example 2" (list* 1 2) '(1 . 2))
+(check "list*: example 3" (list* 'a) 'a)
+(check "list*: many" (list* 1 2 3 4 5 '(6)) '(1 2 3 4 5 6))
+(check "iota: 5" (iota 5) '(1 2 3 4 5))
+(check "iota: 0" (iota 0) '())
+(check "iota: negative" (fails? (lambda () (iota (id -1)))) #t)
+(check "iota0: 5" (iota0 5) '(0 1 2 3 4))
+(check "iota0: 0" (iota0 0) '())
+(check "iota0: negative" (fails? (lambda () (iota0 (id -2)))) #t)
+(check "splice: example" (splice '((a) (b c) () (d))) '(a b c d))
+(check "splice: empty" (splice '()) '())
+(check "splice: shares nothing"
+       (let* ((a (list 1)) (b (list 2)) (r (splice (list a b))))
+	 (list r (eq? r a) (eq? (cdr r) b)))
+       '((1 2) #f #f))
+(check "make-proper: example" (make-proper '(1 2 . 3)) '(1 2))
+(check "make-proper: proper list copied" (let* ((x (list 1 2)) (y (make-proper x))) (list y (eq? x y))) '((1 2) #f))
+(check "make-proper: non-pair" (make-proper 'a) '())
+
+;;; List predicates
+
+(check "proper-list?: list" (proper-list? '(1 2)) #t)
+(check "proper-list?: ()" (proper-list? '()) #t)
+(check "proper-list?: dotted" (proper-list? '(1 2 . 3)) #f)
+(check "proper-list?: number" (proper-list? 5) #f)
+(check "proper-list?: promise tail" (proper-list? (cons 1 (delay '(2)))) #t)
+(check "improper-list?: example" (improper-list? '(1 2 . 3)) 3)
+(check "improper-list?: proper" (improper-list? '(1 2)) '())
+(check "improper-list?: ()" (improper-list? '()) '())
+(check "improper-list?: atom" (improper-list? 'a) 'a)
+
+;;; c[ad]*r
+
+(check "cadr" (cadr '(1 2 3)) 2)
+(check "cddr" (cddr '(1 2 3)) '(3))
+(check "caddr" (caddr '(1 2 3)) 3)
+(check "cadddr" (cadddr '(1 2 3 4)) 4)
+(check "cddddr" (cddddr '(1 2 3 4 5)) '(5))
+(check "caar" (caar '((1) 2)) 1)
+(check "cdar" (cdar '((1 . 5) 2)) 5)
+(check "caadr" (caadr '(1 (2))) 2)
+(check "all 28 compositions"
+       (let ((x '(((((1 . 2) . (3 . 4)) . ((5 . 6) . (7 . 8)))
+		   . (((9 . 10) . (11 . 12)) . ((13 . 14) . (15 . 16))))
+		  . ((((17 . 18) . (19 . 20)) . ((21 . 22) . (23 . 24)))
+		     . (((25 . 26) . (27 . 28)) . ((29 . 30) . (31 . 32)))))))
+	 (list (caar x) (cadr x) (cdar x) (cddr x)
+	       (caaar x) (caadr x) (cadar x) (caddr x)
+	       (cdaar x) (cdadr x) (cddar x) (cdddr x)
+	       (caaaar x) (caaadr x) (caadar x) (caaddr x)
+	       (cadaar x) (cadadr x) (caddar x) (cadddr x)
+	       (cdaaar x) (cdaadr x) (cdadar x) (cdaddr x)
+	       (cddaar x) (cddadr x) (cdddar x) (cddddr x)))
+       '((((1 . 2) 3 . 4) (5 . 6) 7 . 8) (((17 . 18) 19 . 20) (21 . 22) 23 . 24)
+	 (((9 . 10) 11 . 12) (13 . 14) 15 . 16) (((25 . 26) 27 . 28) (29 . 30) 31 . 32)
+	 ((1 . 2) 3 . 4) ((17 . 18) 19 . 20) ((9 . 10) 11 . 12) ((25 . 26) 27 . 28)
+	 ((5 . 6) 7 . 8) ((21 . 22) 23 . 24) ((13 . 14) 15 . 16) ((29 . 30) 31 . 32)
+	 (1 . 2) (17 . 18) (9 . 10) (25 . 26)
+	 (5 . 6) (21 . 22) (13 . 14) (29 . 30)
+	 (3 . 4) (19 . 20) (11 . 12) (27 . 28)
+	 (7 . 8) (23 . 24) (15 . 16) (31 . 32)))
+(check "cadr: settable" (let ((x (list 1 2 3))) (set! (cadr x) 'b) x) '(1 b 3))
+(check "cddr: settable" (let ((x (list 1 2 3))) (set! (cddr x) '(z)) x) '(1 2 z))
+(check "cadadr: settable" (let ((x (list 1 (list 2 3)))) (set! (cadadr x) 'q) x) '(1 (2 q)))
+(check "caddr: locatable" (let ((x (list 1 2 3))) (contents (make-locative (caddr x)))) 3)
+(check "cadr of (1) is an error" (fails? (lambda () (cadr (id '(1))))) #t)
+
+;;; Lists as sets
+
+(check "memv: fixnum" (memv 2 '(1 2 3)) '(2 3))
+(check "memv: bignum" (memv (expt 2 70) (list 1 (expt 2 70) 3)) (list (expt 2 70) 3))
+(check "memv: strings not found" (memv "b" '("a" "b" "c")) '())
+(check "member: example" (member "b" '("a" "b" "c")) '("b" "c"))
+(check "memq: example finds nothing" (memq "b" '("a" "b" "c")) '())
+(check "member: not found" (member 4 '(1 2 3)) '())
+(check "position-in-list: example" (position-in-list 'c '(a b c d)) 2)
+(check "position-in-list: missing" (position-in-list 'z '(a b c d)) '())
+(check "position-in-list: eq? test" (position-in-list "c" '("a" "c")) '())
+(check "union: example" (union '(a b c) '(b d)) '(c a b d))
+(check "union: list2 is the tail" (let* ((b (list 'b 'd)) (u (union '(a b c) b))) (eq? (cddr u) b)) #t)
+(check "union: empty" (union '() '(b d)) '(b d))
+(check "intersection: example" (intersection '(a b c d) '(d b e)) '(d b))
+(check "intersection: empty" (intersection '(a b) '()) '())
+(check "setdifference: example" (setdifference '(a b c d) '(b d)) '(a c))
+(check "setxor: example" (setxor '(a b c) '(b c d)) '(a d))
+(check "setxor: same" (setxor '(a b c) '(a b c)) '())
+(check "subset?: true" (subset? '(a b) '(b c a)) #t)
+(check "subset?: false" (subset? '(a z) '(b c a)) #f)
+(check "subset?: ()" (subset? '() '(b c a)) #t)
+(check "setequal?: true" (setequal? '(a b c) '(c b a)) #t)
+(check "setequal?: false" (setequal? '(a b) '(a b c)) #f)
+(check "setequal?: duplicates" (setequal? '(a a b) '(b a)) #f)
+
+;;; Lists as associations
+
+(check "assv: fixnum" (assv 2 '((1 . a) (2 . b))) '(2 . b))
+(check "assv: fraction" (assv 1/2 '((1/2 . a) (2 . b))) '(1/2 . a))
+(check "assoc: example" (assoc "b" '(("a" . 1) ("b" . 2))) '("b" . 2))
+(check "assoc: missing" (assoc "z" '(("a" . 1) ("b" . 2))) '())
+(check "rass: example" (rass < 1 '((a . 0) (b . 5) (c . 7))) '(b . 5))
+(check "rass: equal?" (rass equal? "b" '((1 . "a") (2 . "b"))) '(2 . "b"))
+(check "rassq: example" (rassq 'b '((1 . a) (2 . b))) '(2 . b))
+(check "rassq: missing" (rassq 'z '((1 . a) (2 . b))) '())
+
+;;; map-and-reverse
+
+(check "map-and-reverse: example" (map-and-reverse + '(1 2 3) '(10 20 30)) '(33 22 11))
+(check "map-and-reverse: one list" (map-and-reverse 1+ '(1 2 3)) '(4 3 2))
+(check "map-and-reverse: order of application"
+       (let ((acc '())) (map-and-reverse (lambda (x) (set! acc (cons x acc)) x) '(1 2 3)) (reverse acc))
+       '(1 2 3))
+(check "map-and-reverse: stops at end of first" (map-and-reverse + '(1 2) '(10 20 30)) '(22 11))
+(check "map-and-reverse: shorter later list" (fails? (lambda () (map-and-reverse + (id '(1 2 3)) (id '(10 20))))) #t)
+(check "map-and-reverse: five lists"
+       (map-and-reverse list '(1 2) '(3 4) '(5 6) '(7 8) '(9 10))
+       '((2 4 6 8 10) (1 3 5 7 9)))
+
+;;; Strings
+
+(check "make-string: filled" (make-string 3 #\a) "aaa")
+(check "make-string: empty" (make-string 0) "")
+(check "make-string: default fill code 0" (#^number (nth (make-string 2) 0)) 0)
+(check "make-string: negative" (fails? (lambda () (make-string (id -1)))) #t)
+(check "make-string: non-char fill" (fails? (lambda () (make-string 2 (id 'a)))) #t)
+(check "upcase: char" (upcase #\a) #\A)
+(check "upcase: digit unchanged" (upcase #\1) #\1)
+(check "upcase: example" (upcase "Hello, World") "HELLO, WORLD")
+(check "downcase: string" (downcase "Hello, World") "hello, world")
+(check "downcase: char" (downcase #\Q) #\q)
+(check "upcase: new string" (let* ((s "abc") (u (upcase s))) (list s u (eq? s u))) '("abc" "ABC" #f))
+(check "upcase: symbol is an error" (fails? (lambda () (upcase (id 'abc)))) #t)
+(check "upcase: non-ASCII unchanged" (upcase (#^character 233)) (#^character 233))
+
+;;; Characters
+
+(check "character: type of #\\a" (get-type #\a) character)
+(check "character: coercer example" (#^character 97) #\a)
+(check "character: coercer 255" (#^number (#^character 255)) 255)
+(check "character: coercer 300" (fails? (lambda () (#^character (id 300)))) #t)
+(check "character: coercer -1" (fails? (lambda () (#^character (id -1)))) #t)
+(check "char?: char" (char? #\a) #t)
+(check "char?: string" (char? "a") #f)
+(check "char?: number" (char? 97) #f)
+(check "digit?: example f 16" (digit? #\f 16) #t)
+(check "digit?: example 8 8" (digit? #\8 8) #f)
+(check "digit?: F 16" (digit? #\F 16) #t)
+(check "digit?: g 16" (digit? #\g 16) #f)
+(check "digit?: z 36" (digit? #\z 36) #t)
+(check "digit?: radix required" (fails? (lambda () ((id digit?) #\7))) #t)
+(check "digit-value: 7" (digit-value #\7) 7)
+(check "digit-value: a" (digit-value #\a) 10)
+(check "digit-value: F" (digit-value #\F) 15)
+(check "digit-value: z" (digit-value #\z) 35)
+(check "digit-value: no check" (digit-value #\+) -5)
+(check "digit->char: 7" (digit->char 7) #\7)
+(check "digit->char: example 11" (digit->char 11) #\B)
+(check "digit->char: 35" (digit->char 35) #\Z)
+(check "digit->char: no check" (digit->char 36) #\[)
+(check "graphic?: a" (graphic? #\a) #t)
+(check "graphic?: ! and ~" (list (graphic? #\!) (graphic? #\~)) '(#t #t))
+(check "graphic?: space" (graphic? #\space) #f)
+(check "graphic?: newline" (graphic? #\newline) #f)
+(check "graphic?: code 200" (graphic? (#^character 200)) #f)
+(check "graphic?: non-char" (fails? (lambda () (graphic? (id 5)))) #t)
+
+;;; Symbols
+
+(check "symbol: type" (get-type 'a) symbol)
+(check "symbol: coercer example" (#^symbol "BAR") 'bar)
+(check "symbol: coercer of char list" (#^symbol '(#\B #\A #\Z)) 'baz)
+(check "symbol: name" (#^string 'foo) "FOO")
+(check "symbol?: symbol" (symbol? 'a) #t)
+(check "symbol?: string" (symbol? "a") #f)
+(check "intern: FOO" (eq? (intern "FOO") 'foo) #t)
+(check "intern: no case conversion" (eq? (intern "foo") 'foo) #f)
+(check "intern: lower case prints with bars" (format #f "~S" (intern "foo")) "|foo|")
+(check "intern: name copied"
+       (let* ((s (make-string 2 #\Q)) (sym (intern s)))
+	 (set! (nth s 0) #\Z)
+	 (#^string sym))
+       "QQ")
+(check "intern: made symbol"
+       (let ((s (make symbol (str #\Z #\Z #\Q #\Q #\7))))
+	 (list (eq? (intern s) s) (eq? (intern (str #\Z #\Z #\Q #\Q #\7)) s)))
+       '(#t #t))
+(check "gensym: symbol" (symbol? (gensym "G")) #t)
+(check "gensym: name" (let ((s (#^string (gensym "G"))))
+			(list (nth s 0) (digit? (nth s 1) 10)))
+       '(#\G #t))
+(check "gensym: symbol prefix" (subsequence? "FOO" (#^string (gensym 'foo))) 0)
+(check "gensym: count advances"
+       (let* ((a (#^string (gensym "")))
+	      (b (#^string (gensym ""))))
+	 (< (string->number a) (string->number b)))
+       #t)
+(check "gensym: interned" (let ((g (gensym "TMP"))) (eq? g (intern (#^string g)))) #t)
+(check "gensym: prefix required" (fails? (lambda () ((id gensym)))) #t)
+(check "generate-symbol: same as gensym" (eq? generate-symbol gensym) #t)
+(check "genvar: v prefix" (nth (#^string (genvar)) 0) #\v)
+(check "genvar: prints with bars" (nth (format #f "~S" (genvar)) 0) #\|)
+(check "genvar/1: ignores its argument" (nth (#^string (genvar/1 'anything)) 0) #\v)
+(check "genvar/1: fresh per element"
+       (let ((l (map genvar/1 '(a b c))))
+	 (list (length l) (eq? (car l) (cadr l)) (eq? (cadr l) (caddr l))))
+       '(3 #f #f))
+
+;;; Hash tables
+
+(check "hash-table: eq table" (is-a? (make-eq-hash-table) hash-table) #t)
+(check "hash-table: generic table" (subtype? generic-hash-table hash-table) #t)
+(check "hash-table: equal table" (subtype? equal-hash-table generic-hash-table) #t)
+(check "hash-table: eq-hash-table type" (get-type (make-eq-hash-table)) eq-hash-table)
+(check "hash-table: equal type" (get-type (make-equal-hash-table)) equal-hash-table)
+(check "hash-table: make eq-hash-table" (get-type (make eq-hash-table)) eq-hash-table)
+(check "hash-table: string table type" (get-type (make-string-hash-table)) generic-hash-table)
+(check "hash-table: length, clear, set length"
+       (let ((h (make-eq-hash-table)))
+	 (set! (table-entry h 'a) 1)
+	 (set! (table-entry h 'b) 2)
+	 (let ((n (length h)))
+	   (set! (length h) 0)
+	   (list n (length h) (table-entry h 'a)
+		 (fails? (lambda () (set! (length h) 3))))))
+       '(2 0 #f #t))
+(check "hash-table: list of entries, shared"
+       (let ((h (make-eq-hash-table)))
+	 (set! (table-entry h 'a) 1)
+	 (let ((l (#^list-type h)))
+	   (set! (cdr (car l)) 5)
+	   (list l (table-entry h 'a))))
+       '(((a . 5)) 5))
+(check "hash-table: list of entries, generic"
+       (let ((h (make-equal-hash-table)))
+	 (set! (table-entry h "k") 1)
+	 (set! (cdr (car (#^list-type h))) 7)
+	 (table-entry h "k"))
+       7)
+(check "hash-table: #f removes (table-entry)"
+       (let ((h (make-eq-hash-table)))
+	 (set! (table-entry h 'a) 1)
+	 (set! (table-entry h 'a) #f)
+	 (list (present? h 'a) (length h)))
+       '(#f 0))
+(check "hash-table: #f removes (present?)"
+       (let ((h (make-equal-hash-table)))
+	 (set! (present? h 'a) 1)
+	 (set! (present? h 'a) '())
+	 (list (present? h 'a) (length h)))
+       '(#f 0))
+(check "hash-table: print"
+       (let ((h (make-eq-hash-table))) (set! (table-entry h 'a) 1) (subsequence? "#<hash-table 1 " (format #f "~A" h)))
+       0)
+(check "generic-hash-table: own hash and equality"
+       (let ((g (make generic-hash-table (lambda (x) (modulo x 7)) =)))
+	 (set! (table-entry g 10) 'ten)
+	 (list (table-entry g 10) (table-entry g 3)))
+       '(ten #f))
+(check "eq-hash-table: eq? keys"
+       (let ((h (make-eq-hash-table)) (k (list 1)))
+	 (set! (table-entry h k) 'x)
+	 (list (table-entry h k) (table-entry h (list 1))))
+       '(x #f))
+(check "eq-hash-table: many keys"
+       (let ((h (make-eq-hash-table)))
+	 (dotimes (i 100) (set! (table-entry h i) (* i i)))
+	 (list (length h) (table-entry h 99) (table-entry h 50)))
+       '(100 9801 2500))
+(check "equal-hash-table: example"
+       (let ((h (make-equal-hash-table)))
+	 (set! (table-entry h (list 1 "a")) 'yes)
+	 (list (table-entry h (list 1 "a"))
+	       (present? h (list 1 "a"))
+	       (table-entry h 'other)))
+       '(yes ((1 "a") . yes) ()))
+(check "equal-hash-table: numbers, strings, vectors by value"
+       (let ((h (make equal-hash-table)))
+	 (set! (table-entry h (expt 2 80)) 'big)
+	 (set! (table-entry h 1/3) 'third)
+	 (set! (table-entry h (vector 1 2)) 'vec)
+	 (set! (table-entry h "str") 'str)
+	 (list (table-entry h (expt 2 80)) (table-entry h (/ (id 1) 3))
+	       (table-entry h (vector 1 2)) (table-entry h (append "s" "tr"))))
+       '(big third vec str))
+(check "make-string-hash-table: by value"
+       (let ((s (make-string-hash-table)))
+	 (set! (table-entry s "abc") 1)
+	 (list (table-entry s (copy "abc")) (table-entry s "ABC")))
+       '(1 #f))
+(check "make-string-hash-table: non-string key"
+       (fails? (lambda () (let ((s (make-string-hash-table))) (set! (table-entry s (id 'a)) 1))))
+       #t)
+(check "object-hash: fixnum" (fixnum? (object-hash 'a)) #t)
+(check "object-hash: same object" (eq? (object-hash 'a) (object-hash 'a)) #t)
+(check "object-hash: different objects" (!= (object-hash (list 1)) (object-hash (list 1))) #t)
+(check "object-hash: unhash" (let ((x (list 1))) (eq? (object-unhash (object-hash x)) x)) #t)
+(check "object-hash: ~! prints it"
+       (let ((x (list 1))) (= (read (make string-input-stream (format #f "~!" x))) (object-hash x)))
+       #t)
+
+;;; Streams and files
+
+(check "file-stream: not a stream subtype" (subtype? file-stream stream) #f)
+(check "file-input-stream: supertypes"
+       (list (subtype? file-input-stream file-stream) (subtype? file-input-stream input-stream))
+       '(#t #t))
+(check "file-output-stream: supertypes"
+       (list (subtype? file-output-stream file-stream) (subtype? file-output-stream output-stream))
+       '(#t #t))
+(check "standard-input: type" (get-type standard-input) file-input-stream)
+(check "standard-output: type" (get-type standard-output) file-output-stream)
+(check "standard-error: same as standard-output" (eq? standard-error standard-output) #t)
+(check "string-input-stream: example" (read (make string-input-stream "(a b) c")) '(a b))
+(check "string-input-stream: then eof"
+       (let ((s (make string-input-stream "(a b) c"))) (list (read s) (read s) (eq? (read s) the-eof-token)))
+       '((a b) c #t))
+(check "string-input-stream: char list"
+       (let ((s (make string-input-stream '(#\x #\y)))) (list (read-char s) (read-char s) (eq? (read-char s) the-eof-token)))
+       '(#\x #\y #t))
+(check "string-input-stream: vector of chars" (read (make string-input-stream (vector #\1 #\2))) 12)
+(check "string-input-stream: non-char element"
+       (fails? (lambda () (let ((s (make string-input-stream (list #\a 5)))) (read-char s) (read-char s))))
+       #t)
+(check "string-input-stream: is an input-stream" (subtype? string-input-stream input-stream) #t)
+(check "open-output-file / open-input-file"
+       (let ((o (open-output-file (io-file "manual-b-a.txt"))))
+	 (write-string "hello" o)
+	 (newline o)
+	 (close o)
+	 (let ((i (open-input-file (io-file "manual-b-a.txt"))))
+	   (block0 (list (get-type o) (get-type i) (read-char i) (read i) (read-char i)
+			 (eq? (read-char i) the-eof-token))
+		   (close i))))
+       (list file-output-stream file-input-stream #\h 'ello #\newline #t))
+(check "open-output-file: empties"
+       (block (with-open-file (s (io-file "manual-b-a.txt") out) (write-string "x" s))
+	      (file-chars "manual-b-a.txt"))
+       "x")
+(check "open-output-file-append: appends"
+       (block (let ((s (open-output-file-append (io-file "manual-b-a.txt")))) (write-string "y" s) (close s))
+	      (file-chars "manual-b-a.txt"))
+       "xy")
+;; Creation is shown when agentB-new.txt does not exist yet; on a
+;; later run the file holds a q per earlier run, and the check is that
+;; one more is appended.
+(check "open-output-file-append: creates a missing file"
+       (let ((before (catch-errors (general-error (lambda (e) "")) (file-chars "manual-b-new.txt"))))
+	 (let ((s (open-output-file-append (io-file "manual-b-new.txt")))) (write-string "q" s) (close s))
+	 (equal? (file-chars "manual-b-new.txt") (append before "q")))
+       #t)
+(check "open-input-file: missing file message"
+       (contains? (errmsg (lambda () (open-input-file (io-file "manual-b-nonexistent.txt"))))
+		  "for READ access.")
+       #t)
+(check "open-input-file: symbol is an error" (fails? (lambda () (open-input-file (id 'foo)))) #t)
+(check "open-output-file-ugly: freshline always writes"
+       (block (let ((s (open-output-file-ugly (io-file "manual-b-u.txt"))))
+		(freshline s) (format s "~&b") (close s))
+	      (file-chars "manual-b-u.txt"))
+       (str #\newline #\newline #\b))
+(check "open-output-file: freshline at start writes nothing"
+       (block (let ((s (open-output-file (io-file "manual-b-u.txt"))))
+		(freshline s) (format s "~&b") (freshline s) (freshline s) (close s))
+	      (file-chars "manual-b-u.txt"))
+       (str #\b #\newline))
+(check "open-output-file-ugly: types"
+       (let ((s (open-output-file-ugly (io-file "manual-b-u.txt"))))
+	 (block0 (list (is-a? s file-output-stream) (is-a? s output-stream) (is-a? s file-stream))
+		 (close s)))
+       '(#f #t #t))
+(check "open-output-file-append-ugly: appends"
+       (block (with-open-file (s (io-file "manual-b-u.txt") out) (write-string "a" s))
+	      (let ((s (open-output-file-append-ugly (io-file "manual-b-u.txt")))) (freshline s) (close s))
+	      (file-chars "manual-b-u.txt"))
+       (str #\a #\newline))
+(check "with-open-file ugly option"
+       (block (with-open-file (s (io-file "manual-b-u.txt") out ugly) (format s "~&b"))
+	      (file-chars "manual-b-u.txt"))
+       (str #\newline #\b))
+(check "close: twice is an error"
+       (fails? (lambda () (let ((s (open-output-file (io-file "manual-b-b.txt")))) (close s) (close s))))
+       #t)
+(check "close: write after close is an error"
+       (fails? (lambda () (let ((s (open-output-file (io-file "manual-b-b.txt")))) (close s) (write-char s #\a))))
+       #t)
+(check "close: read after close is an error"
+       (fails? (lambda () (let ((s (open-input-file (io-file "manual-b-b.txt")))) (close s) (read-char s))))
+       #t)
+(check "close: string stream is an error" (fails? (lambda () (close (make string-output-stream)))) #t)
+(check "close: string input stream is an error" (fails? (lambda () (close (make string-input-stream "a")))) #t)
+(check "write-file / read-file example"
+       (list (write-file (io-file "manual-b-x.oak") '(a "b" 1/2))
+	     (read-file (io-file "manual-b-x.oak")))
+       '(#f ((a "b" 1/2))))
+(check "write-file: standard settings"
+       (block (bind ((#*print-radix 16) (#*print-escape #f) (#*print-length 1))
+		(write-file (io-file "manual-b-x.oak") '(255 "s" 3)))
+	      (list (read-file (io-file "manual-b-x.oak")) (file-chars "manual-b-x.oak")))
+       '(((255 "s" 3)) "(255 \"s\" 3)"))
+(check "read-file: several objects"
+       (block (with-open-file (s (io-file "manual-b-d.oak") out) (format s "(define zz 1)~%(+ 1 2)~%'foo~%"))
+	      (read-file (io-file "manual-b-d.oak")))
+       '((define zz 1) (+ 1 2) 'foo))
+(check "read-file: current reader settings"
+       (block (with-open-file (s (io-file "manual-b-d.oak") out) (write-string "10" s))
+	      (bind ((#*input-base 16)) (read-file (io-file "manual-b-d.oak"))))
+       '(16))
+(check "read-file: empty file"
+       (block (with-open-file (s (io-file "manual-b-e.oak") out) (write-string "" s))
+	      (read-file (io-file "manual-b-e.oak")))
+       '())
+(check "read-file: missing file is an error" (fails? (lambda () (read-file (io-file "manual-b-nonexistent.txt")))) #t)
+(check "dofile: each object in turn"
+       (block (with-open-file (s (io-file "manual-b-d.oak") out) (format s "(define zz 1)~%(+ 1 2)~%'foo~%"))
+	      (let ((l '()))
+		(dofile (io-file "manual-b-d.oak") (lambda (x) (set! l (cons x l))))
+		(reverse l)))
+       '((define zz 1) (+ 1 2) 'foo))
+
+;;; Reader
+
+(check "read-table: type of standard-read-table" (get-type standard-read-table) read-table)
+(check "read-table: simple-vector of 256" (list (subtype? read-table simple-vector) (length standard-read-table)) '(#t 256))
+(check "read-table: indexed by characters"
+       (list (nth standard-read-table #\a) (nth standard-read-table #\space)
+	     (nth standard-read-table #\\) (car (nth standard-read-table #\()))
+       '(constituent whitespace single-escape terminating-macro))
+(check "#* and #^"
+       (list (read (make string-input-stream "#*print-length"))
+	     (read (make string-input-stream "#^string")))
+       '((fluid print-length) (coercer string)))
+(check "#@ unknown before" (fails? (lambda () (read (make string-input-stream "#@x")))) #t)
+(define-quotelike-#-macro-char #\@ 'zork)
+(check "define-quotelike-#-macro-char: example" (read (make string-input-stream "#@(a b)")) '(zork (a b)))
+(check "define-quotelike-#-macro-char: symbol" (read (make string-input-stream "#@foo")) '(zork foo))
+(check "define-quotelike-#-macro-char: number is an error"
+       (fails? (lambda () (read (make string-input-stream "#3@foo")))) #t)
+(check "define-quotelike-#-macro-char: printer unchanged" (format #f "~S" '(zork x)) "(ZORK X)")
+(check "#y unknown before" (fails? (lambda () (read (make string-input-stream "#yx")))) #t)
+(define-quotelike-#-macro-char #\y 'yy)
+(check "define-quotelike-#-macro-char: letter, both cases"
+       (list (read (make string-input-stream "#yfoo")) (read (make string-input-stream "#Yfoo")))
+       '((yy foo) (yy foo)))
+
+;;; Format
+
+(check "format: example ~A ~S" (format #f "~A and ~S" "str" "str") "str and \"str\"")
+(check "format: example padding" (format #f "~5,'0D|~5A|" 42 'ab) "00042|AB   |")
+(check "format: example radixes" (format #f "~X ~8,'0B ~16,6,'0R" 255 5 255) "FF 00000101 0000FF")
+(check "format: example ~P" (format #f "~D item~P" 2 2) "2 items")
+(check "format: ~P with 1" (format #f "~D item~P" 1 1) "1 item")
+(check "format: ~P with 0" (format #f "~P" 0) "s")
+(check "format: ~P symbol plural" (format #f "~P" 'one) "s")
+(check "format: ~:P consumes" (format #f "~:P" 2) "s")
+(check "format: ~A char" (format #f "~A ~S" #\a #\a) "a #\\a")
+(check "format: ~S symbol bars" (format #f "~S ~A" '|lower| '|lower|) "|lower| lower")
+(check "format: ~A pads right" (format #f "~5A|" "ab") "ab   |")
+(check "format: ~S pads right" (format #f "~5S|" "ab") "\"ab\" |")
+(check "format: padchar" (format #f "~5,'*A|" "ab") "ab***|")
+(check "format: no cutting" (format #f "~1A|~2D" "abc" 12345) "abc|12345")
+(check "format: ~D" (format #f "~D ~5D|" 42 42) "42    42|")
+(check "format: pad before minus" (format #f "~5,'0D" -42) "00-42")
+(check "format: ~D bignum" (format #f "~D" (expt 2 64)) "18446744073709551616")
+(check "format: ~D fraction" (format #f "~D" 1/3) "1/3")
+(check "format: ~D string, escape on" (bind ((#*print-escape #t)) (format #f "~D" "ab")) "\"ab\"")
+(check "format: ~D string, escape off" (bind ((#*print-escape #f)) (format #f "~D" "ab")) "ab")
+(check "format: ~B" (format #f "~B ~B" 5 -5) "101 -101")
+(check "format: ~O" (format #f "~O" 64) "100")
+(check "format: ~X" (format #f "~X ~X" 255 -255) "FF -FF")
+(check "format: ~X fraction" (format #f "~X" 1/16) "1/10")
+(check "format: ~X list" (format #f "~X" '(10 11)) "(A B)")
+(check "format: lower case directive" (format #f "~x" 255) "FF")
+(check "format: ~R" (format #f "~2R ~36R" 5 35) "101 Z")
+(check "format: ~R no radix" (errmsg (lambda () (format #f (id "~R") 5))) "Roman numerals are not yet implemented.")
+(check "format: ~R radix 1" (fails? (lambda () (format #f (id "~1R") 5))) #t)
+(check "format: ~R radix 37" (fails? (lambda () (format #f (id "~37R") 5))) #t)
+(check "format: ~C" (format #f "~C~C" #\a #\space) "a ")
+(check "format: ~C pads" (format #f "~3C|" #\a) "a  |")
+(check "format: ~C non-char" (format #f "~C" 'x) "X")
+(check "format: ~%" (format #f "a~%b") (str #\a #\newline #\b))
+(check "format: ~3% one newline" (format #f "a~3%b") (str #\a #\newline #\b))
+(check "format: ~& at start" (format #f "~&a") "a")
+(check "format: ~& mid-line" (format #f "a~&b") (str #\a #\newline #\b))
+(check "format: ~& after ~%" (format #f "a~%~&b") (str #\a #\newline #\b))
+(check "format: ~~" (format #f "~~ ~5~") "~ ~")
+(check "format: tilde newline keeps whitespace"
+       (format #f (str #\a #\~ #\newline #\space #\space #\b)) "a  b")
+(check "format: : and @ ignored" (format #f "~:A ~@A ~:D ~@D" 'x 'y 1000000 5) "X Y 1000000 5")
+(check "format: empty position" (format #f "~3,,A|" 'x) "X  |")
+(check "format: empty mincol, no padding" (format #f "~,'xD|" 42) "42|")
+(check "format: ~! with fancy references"
+       (bind ((#*fancy-references #t)) (subsequence? "CAR " (format #f "~!" car)))
+       0)
+(check "format: #t to standard-output, returns #f"
+       (let ((old standard-output) (s (make string-output-stream)))
+	 (set! standard-output s)
+	 (let ((v (format #t "x")))
+	   (set! standard-output old)
+	   (list v (#^string s))))
+       '(#f "x"))
+(check "format: to a stream returns #f"
+       (let ((s (make string-output-stream))) (list (format s "hi ~A" 1) (#^string s)))
+       '(#f "hi 1"))
+(check "format: unknown directive"
+       (errmsg (lambda () (format #f (id "~Q")))) "Unknown format control character Q.")
+(check "format: CL directives absent"
+       (map (lambda (c) (fails? (lambda () (format #f c 1))))
+	    '("~T" "~*" "~[" "~{" "~(" "~^" "~E" "~F"))
+       '(#t #t #t #t #t #t #t #t))
+(check "format: no argument left"
+       (errmsg (lambda () (format #f (id "~A")))) "The ~A directive in \"~A\" has no argument left to print.")
+(check "format: ends in a directive"
+       (errmsg (lambda () (format #f (id "abc~")))) "The control string \"abc~\" ends in the middle of a directive.")
+(check "format: excess arguments" (fails? (lambda () (format #f (id "~A") 1 2))) #t)
+
+;;; define-format-control
+
+(define-format-control #\Y 1
+  (lambda (params colon? atsign? char stream arg)
+    (format stream "<~A ~S>" arg params)))
+(check "define-format-control: example" (format #f "~1,'zY" 'q) "<Q (#\\z 1)>")
+(check "define-format-control: both cases" (format #f "~y" 'q) "<Q ()>")
+(define-format-control #\J 1
+  (lambda (params colon? atsign? char stream arg)
+    (format stream "~S ~S ~S ~S" params colon? atsign? char)))
+(check "define-format-control: parameters reversed, flags, char"
+       (format #f "~1,2,'z:@j" 'q) "(#\\z 2 1) #T #T #\\j")
+(check "define-format-control: empty position is ()"
+       (format #f "~,5J" 'q) "(5 ()) () () #\\J")
+(define-format-control #\Z 0
+  (lambda (params colon? atsign? char stream) (write-string "zz" stream)))
+(check "define-format-control: no argument" (format #f "a~Zb") "azzb")
+(define-format-control #\W 2
+  (lambda (params colon? atsign? char stream a b) (write-string "zz" stream)))
+(check "define-format-control: bad count reported on use"
+       (errmsg (lambda () (format #f (id "~W") 1 2))) "Format control arg may be only 0 or 1.")
+
+;;; print-list-end
+
+(define-instance tailer type '() (list object))
+(add-method (print (tailer) self stream) (write-string "<T>" stream))
+(add-method (print-list-end (tailer) self delimiter? len budget ending stream)
+  (write-string " &rest" stream)
+  (write-string ending stream))
+(check "print-list-end: example" (format #f "~S" (list* 1 2 (make tailer))) "(1 2 &rest)")
+(check "print-list-end: one element" (format #f "~S" (cons 1 (make tailer))) "(1 &rest)")
+(check "print-list-end: not at the end of a list" (format #f "~S" (list (make tailer) 2)) "(<T> 2)")
+(check "print-list-end: dotted default" (format #f "~S" '(1 2 . 3)) "(1 2 . 3)")
+(check "print-list-end: lazy list" (format #f "~S" (cons 1 (delay (list 2 3)))) "(1 2 3)")
+
+;;; eof

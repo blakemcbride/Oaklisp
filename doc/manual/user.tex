@@ -1,0 +1,484 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+
+\chapter{User Interface} \label{user}
+
+The Oaklisp user interface currently consists of a read-eval-print
+loop and a simple debugging facility.
+
+Errors land the user into a recursive evaluation loop in which special
+restart handlers are available.  Our implementation includes
+mechanisms for inspecting objects and tracing function calls.
+
+
+\section{Invoking Oaklisp} \label{sec:invoking}
+
+Oaklisp is run as
+\begin{verbatim}
+oaklisp [emulator options] -- [Oaklisp options]
+\end{verbatim}
+The options before the \dfsw{{-}{-}} are for the bytecode emulator and
+the ones after it are processed by the Oaklisp world itself, in
+order, when it boots; without any it enters the read-eval-print loop.
+The emulator options include
+\begin{description}
+\item[\dfsw{{-}{-}world} \emph{file}] the world image to boot (the
+  installed \df{oakworld.bin} by default, or the file named by the
+  environment variable \df{OAKWORLD});
+\item[\dfsw{{-}{-}dump} \emph{file}] dump the world to \emph{file} on exit;
+\item[\dfsw{{-}{-}size-heap} \emph{n}] the size of the heap, in units of
+  1024 references (512 by default; the default collector maps memory
+  for the heap as it is needed, and grows the heap past this size only
+  when the live data needs it);
+\item[\dfsw{{-}{-}gc-stats}] report the garbage collector's pauses at
+  exit;
+\item[\dfsw{{-}{-}gc-threads} \emph{n}] the number of threads that mark
+  in parallel, in an emulator built with threads (by default one per
+  processor, at most 8);
+\item[\dfsw{{-}{-}native-module} \emph{file}] load a shared object of
+  natively compiled code before booting the world, as a natively
+  compiled world needs (chapter~\ref{compiling});
+\item[\dfsw{{-}{-}batch}] do not trap interrupts, for use from scripts
+  and makefiles;
+\item[\dfsw{{-}{-}no-line-editing}] read the terminal a character at a
+  time, without GNU readline (when built with it, a line typed at
+  the terminal can be edited, and earlier lines recalled, before it is
+  read);
+\item[\dfsw{{-}{-}version}] print the version and architecture
+  (section~\ref{sec:architectures-lang}) and exit.
+\end{description}
+The Oaklisp options are
+\begin{description}
+\item[\dfsw{{-}{-}eval} \emph{expression}] evaluate \emph{expression},
+  given as one argument;
+\item[\dfsw{{-}{-}load} \emph{file}] load \emph{file}, as \df{load} would;
+\item[\dfsw{{-}{-}compile} \emph{file}] compile \emph{file}\df{.oak} to
+  \emph{file}\df{.oa}, as \df{compile-file} would;
+\item[\dfsw{{-}{-}compile-native} \emph{file}] compile \emph{file}\df{.oak}
+  to \emph{file}\df{.oa} and, through C, to the shared object
+  \emph{file}\df{.so} that loading it loads (chapter~\ref{compiling});
+\item[\dfsw{{-}{-}outdir} \emph{directory}] write the objects of the
+  following \dfsw{{-}{-}compile} switches to \emph{directory} rather than
+  beside their sources (it sets \dffl{compiler-output-directory});
+\item[\dfsw{{-}{-}target} \emph{architecture}] compile the following files
+  for \emph{architecture} rather than for the running system (it sets
+  \dffl{target-architecture});
+\item[\dfsw{{-}{-}locale} \emph{locale}] evaluate, load and compile the
+  following in \emph{locale}, e.g.\ \df{system-locale} or
+  \df{compiler-locale}, rather than the current locale (initially
+  \df{user-locale});
+\item[\dfsw{{-}{-}pthreads} \emph{n}] start \emph{n} more operating-system
+  threads to run Oaklisp processes, in an emulator built with threads
+  (chapter~\ref{threads});
+\item[\dfsw{{-}{-}help}] list these options;
+\item[\dfsw{{-}{-}exit}] exit, with a nonzero status if any earlier switch
+  failed.
+\end{description}
+Options may be abbreviated to any unambiguous prefix, and written with
+one dash or two.  The Oaklisp options are processed in order as the
+world boots, so a \dfsw{{-}{-}locale} applies to the options after it.
+Processing stops at a second \texttt{-{}-}, so a program's own
+arguments go after one (see \df{argline} below).
+
+The environment variable \df{OAKWORLD} names the world to boot when
+there is no \dfsw{{-}{-}world}, and \df{OAKLISP\_OPTIONS} holds emulator
+options, which are put before those of the command line; it is the way
+to give them to a stand-alone executable (chapter~\ref{compiling}).
+For example, to compile a file in the system locale and leave:
+\begin{verbatim}
+oaklisp -- --locale system-locale --compile myfile --exit
+\end{verbatim}
+
+% src: cmdline.oak:37
+\gv{argline}
+\doc{The Oaklisp options of the command line, those after the
+\dfsw{{-}{-}}, as a list of strings, \texttt{()} if there are none.
+The emulator's own options and the program name are not included.
+It is set when the world boots.  Option processing stops at a
+\texttt{-{}-}, and nothing after \dfsw{{-}{-}exit} is processed, so a
+program run with \dfsw{{-}{-}load} takes arguments of its own after a
+second \texttt{-{}-}, where it can find them with \texttt{(member "-{}-"
+argline)} (Chapter~\ref{tut-programs}).}
+\begin{verbatim}
+oaklisp -- --eval '(print argline standard-output)' --exit foo
+; prints ("--eval" "(print argline standard-output)" "--exit" "foo")
+\end{verbatim}
+
+% src: cmdline.oak:29
+\op{get-argline}{}
+\doc{Reads the Oaklisp options of the command line from the emulator
+afresh and returns them as \df{argline} holds them.}
+
+\op{exit}{[status]}
+\doc{Leaves Oaklisp, giving the shell the status \emph{status}, an
+integer from 0 to 255, or 0.  (After an error, the status is the
+debugger's nesting level, so that a script that errored does not
+report success.)}
+
+\op{dump-world}{file-name}
+\doc{Saves the running world to \emph{file-name}, a binary world
+image, and keeps running.  The image can be booted with
+\dfsw{{-}{-}world}.  It is an error while other OS threads are
+running, since only the calling thread's state would be saved.}
+
+\op{load-world}{file-name}
+\doc{Replaces the running world with the image in \emph{file-name}.
+It never returns.  It is an error while other OS threads are running,
+since they would go on in the world being discarded.}
+
+\gv{system-version}
+\doc{A string naming the version of Oaklisp, e.g.\ \df{"Oaklisp
+2.0.1"}.}
+
+\subsection{Architectures} \label{sec:architectures-lang}
+
+An Oaklisp system is built for an \emph{architecture}: the size of a
+reference in bits (32 or 64, which fixes the range of fixnums at 30
+or 62 bits), the number of 16-bit instructions packed into each
+reference in a code vector (2, or 4 with 64-bit references), and the
+byte order of the machine.  Architectures are named \df{bc2-32},
+\df{bc2-64} and \df{bc4-64} for compiled code, which does not depend
+on byte order, and \df{bc2-el32}, \df{bc2-eb32}, \df{bc2-el64},
+\df{bc2-eb64}, \df{bc4-el64} and \df{bc4-eb64} for running systems
+and world images, \df{el} and \df{eb} being little and big endian.
+Compiled code can be loaded by any system with the same instruction
+packing; a file compiled for 32-bit references can be loaded by a
+64-bit system, since the difference is only the range its integer
+constants are assumed to fit.  Compiled files and world images carry
+a header line naming their architecture, and a mismatch is an error.
+
+\gv{host-architecture}
+\doc{Describes the running system: an association list with the keys
+\df{word-size} (32 or 64), \df{instructions-per-ref} (2 or 4) and
+\df{endian} (\df{little} or \df{big}).}
+
+\fv{target-architecture}
+\doc{The architecture the compiler generates code for, in the same
+form; by default the host's.  It is set by the \dfsw{{-}{-}target}
+switch, and the compiler may be given any architecture, which is how
+Oaklisp is bootstrapped onto a new one.}
+
+\op{parse-architecture-name}{string}
+\doc{Returns the architecture named by \emph{string}, e.g.\
+\df{"bc2-64"}, as an association list; an error if the name is not
+one of those above.}
+
+\op{architecture-name}{architecture}
+\doc{The name of \emph{architecture}, the inverse of the above.}
+
+% src: architecture.oak:50
+\op{make-architecture}{word-size instructions-per-ref endian}
+\doc{Returns the architecture with these components, an association
+list like \df{host-architecture}.  \emph{Word-size} is 32 or 64,
+\emph{instructions-per-ref} 2 or 4 (4 only with 64), and
+\emph{endian} \df{little}, \df{big}, or \df{\#f} for bytecode, which
+does not depend on byte order; anything else is an error.}
+
+% src: architecture.oak:63
+\op{architecture-word-size}{architecture}
+% src: architecture.oak:64
+\op{architecture-instructions-per-ref}{architecture}
+% src: architecture.oak:66
+\op{architecture-endian}{architecture}
+\doc{The components of \emph{architecture}.}
+\begin{verbatim}
+(make-architecture 64 4 'little)
+  ; => ((word-size . 64) (instructions-per-ref . 4) (endian . little))
+(architecture-name (make-architecture 32 2 #f))         ; => "bc2-32"
+(architecture-endian (parse-architecture-name "bc2-64")) ; => #f
+\end{verbatim}
+
+\gv{most-positive-fixnum}
+\gv{most-negative-fixnum}
+\doc{The largest and smallest fixnums of the running system:
+$2^{29}-1$ and $-2^{29}$ with 32-bit references, $2^{61}-1$ and
+$-2^{61}$ with 64-bit ones.}
+
+
+\section{The Top Level Environment}
+
+All expressions must be evaluated with respect to a particular naming
+environment.  The read-eval-print loop uses the locale specified by
+the fluid variable \df{current-locale}.  The Oaklisp system boots up
+with this variable bound to \df{user-locale}.  Other useful name
+spaces are \df{system-locale} and \df{compiler-locale}.
+
+Several fluid variables are used to keep a short history of the
+dialogue conducted by the top level evaluator.  The most useful of
+these is \dffl{*}, which contains the value produced by the most
+recent user expression.  The value of this variable is rolled back
+into \dffl{**} and then into \dffl{***} to provide access to the three
+most recent values.  Similarly, there are three copies of \dffl{+} and
+\dffl{?} that provide access to recent expressions that were read in
+and to their form after macro expansion.
+
+The switch \dffl{fancy-references} controls the printing of anonymous
+objects.  When this switch is turned off, an object usually prints out
+something like this: \texttt{\#<op 806>}.  This format indicates the type
+of the object, and provides a weak pointer that can be derefenced with
+\df{object-unhash} to get the object.  When the
+\dffl{fancy-references} switch is turned on, the printer attempts to
+generate an expression that will evaluate to the object in the current
+locale.  For example, the above operation might print out as \texttt{\#<op
+(setter car) 806>}.  The default value for this switch is
+\df{\#t}; \df{describe} turns it on in any case.
+
+Two more fluid variables that are frequently used at the top level are
+\dffl{print-length} and \dffl{print-level}, which are normally set to
+small integer values in order to abbreviate the printing of long
+lists, but which can be set to \df{\#f} in order to enable exhaustive
+printing.
+
+%%
+%
+% The read-eval-print loop uses the \df{eval} function to perform the
+% actual evaluation of expressions.  The \df{eval} function in turn
+% calls one of several functionally equivalent evaluation functions in
+% our implementation: \df{interpreter-eval}, \df{compiler-eval}, and
+% \df{hybrid-eval}.  The variable \dffl{top-level-evaluator}
+% specifies which one should be used.  \df{hybrid-eval} is the default
+% value in worlds that contain the compiler.  This evaluator minimizes
+% top level latency by only using the compiler for expressions that
+% contain \df{add-method} forms.
+%
+%
+
+
+\section{Miscellaneous Functions}
+
+There are some other very useful functions that are part of the user
+interface.
+
+\op{apropos}{word [place]}
+\doc{Prints the variables, or with \df{symbol-table} as \emph{place}
+the symbols, whose names contain \emph{word}, and returns \texttt{()}.
+\emph{Place} defaults to \dffl{current-locale}.  Only \emph{place}
+itself is searched, not its superiors, so in \df{user-locale}
+\texttt{(apropos "car" oaklisp-locale)} finds the language's names.}
+
+\oop{\%gc}
+\doc{Collect garbage.  This and \df{\%full-gc} are visible only in
+\df{system-locale}.  This does not collect garbage in ``static
+space,'' but it is exceedingly unlikely that there is any there.}
+\oop{\%full-gc}
+\doc{Collect more garbage.  This does collect garbage from ``static
+space,'' but more importantly, it put everything not freed into static
+space, so it need not be transported in future normal garbage
+collections.}
+
+
+
+% src: subprimitive.oak:47 (emulator: timers.c get_user_time)
+\op{get-time}{}
+\doc{A fixnum count of milliseconds: the processor time the emulator
+has used in user mode, where the system provides \texttt{getrusage}
+(other systems give another millisecond clock).  Only differences
+between two calls are meaningful.  It is open coded.}
+
+% src: time.oak:25
+\mc{time}{\lpar n\rpar\ \dt body}
+\doc{\macdef{}{(*time (lambda () \dt \emph{body}) \emph{n})}}
+
+% src: time.oak:20
+\op{*time}{operation n}
+\doc{Calls \emph{operation}, with no arguments, \emph{n} times and
+returns the average \df{get-time} per call, an exact rational number
+of milliseconds.  \emph{N} must be positive (zero divides by zero).}
+\begin{verbatim}
+(time (10) (fact 100))     ; => milliseconds per call, e.g. 1/10
+\end{verbatim}
+
+% src: bignum2.oak:67
+\op{fact}{n}
+\doc{The factorial of the non-negative integer \emph{n}, computed as a
+balanced tree of products.  A negative \emph{n} is an error.}
+\begin{verbatim}
+(fact 0)     ; => 1
+(fact 25)    ; => 15511210043330985984000000
+\end{verbatim}
+
+\section{Debugging}
+
+
+The following special forms can be used to trace the
+execution of an operation.
+
+\sform{trace-variable-in}{global-var}
+\doc{Puts a trace on the operation stored in \emph{global-var}, causing
+a message to be printed every time the operation is called.}
+
+\sform{trace-variable-out}{global-var}
+\doc{Puts a trace on the operation stored in \emph{global-var}, causing
+a message to be printed every time a call to the operation returns.}
+
+\sform{trace-variable-in-out}{global-var}
+\doc{Both of the above.}
+\sform{untrace-variable}{global-var}
+\doc{Removes the trace from \emph{global-var}.}
+
+% src: trace.oak:75
+\op{encapsulate-in}{operation}
+% src: trace.oak:79
+\op{encapsulate-out}{operation}
+% src: trace.oak:83
+\op{encapsulate-in-out}{operation}
+\doc{Each returns a new operation that calls \emph{operation} with the
+same arguments and returns its value, printing on \df{standard-error}
+\texttt{Enter} \emph{operation} \texttt{with} \emph{arguments} before
+the call (the \texttt{-in} forms), \texttt{Exit} \emph{operation}
+\texttt{with} \emph{value}\texttt{.} after it (the \texttt{-out}
+forms), or both.  The new operation's \df{setter} and \df{locater} are
+those of \emph{operation}, and it prints as \texttt{\#<Traced
+\ldots>}.  \df{trace-variable-in} and its kin are built on these.}
+
+% src: trace.oak:39
+\lo{real-op}{operation}
+\doc{The operation underneath any number of encapsulations of
+\emph{operation}; for an operation that is not an encapsulation,
+\emph{operation} itself.}
+\begin{verbatim}
+(define (sq x) (* x x))
+(define tsq (encapsulate-in-out sq))
+(tsq 3)    ; => 9, printing on standard-error:
+           ;   Enter #<Op SQ ...> with (3).
+           ;   Exit #<Op SQ ...> with 9.
+(eq? (real-op (encapsulate-in tsq)) sq)       ; => #t
+\end{verbatim}
+
+
+Objects can be examined in detail with the \df{describe}
+function, which prints the object and its type with
+\dffl{fancy-references} turned on, followed by the object's
+internal state.  The internal state is organized as instance-variable
+blocks from the object's various component types.  An object's
+internal state usually contains anonymous objects whose printed
+representation includes weak pointers which can be dereferenced using
+\df{object-unhash}.  Together, \df{describe} and \df{object-unhash}
+constitute a simple but effective inspector.
+
+To simplify this process \texttt{describe} applied to an integer which is
+the \texttt{object-hash} of some object will describe that object.  In
+other words, \texttt{describe} can be applied to the numeric ID in an
+object's printed representation.
+
+\op{describe}{object}
+\doc{Prints out lots of stuff about \emph{object}.}
+
+\op{object-unhash}{i}
+\doc{Dereferences the weak pointer \emph{i}.}
+
+% src: describe.oak:52
+\op{deep-describe}{object}
+\doc{Prints \emph{object} and its type, with \dffl{fancy-references}
+on, and then, for each type in the object's ancestry that contributes
+instance variables, \texttt{from} \emph{type}\texttt{:} and the names
+and values of those variables; the cells of a variable-length object
+are listed by index.  Returns \emph{object}.  \df{describe} calls it,
+except that \df{describe} given a fixnum describes the object whose
+\df{object-hash} it is, where \df{deep-describe} describes the
+number.}
+\begin{verbatim}
+(deep-describe (make point 1 2))
+; prints
+;   #<Object ...> is of type #<Type POINT ...>.
+;    from #<Type POINT ...>:
+;       X : 1
+;       Y : 2
+\end{verbatim}
+
+% src: dump-stack.oak:22
+\op{dump-stack}{object}
+\doc{Prints \emph{object} and then every value on the value stack, one
+per line, the most recent first.  It never returns: on reaching the
+bottom of the stack the emulator stops with the fatal error
+\texttt{value stack underflow}, exit status 1, ending the session.  A
+last resort for looking at a broken computation.}
+
+
+
+When an error occurs in our implementation of Oaklisp, the
+user is thrown into a recursive evaluation loop whose dynamic context
+is nested inside that of the error.  Several restart handlers are
+typically available in a recursive evaluation loop, and the \df{ret}
+function is the mechanism for invoking one of these handlers.
+\df{call/cc} can be used to preserve an error context when it might
+be useful to restart the computation at a later time.
+
+
+\op{ret}{n \dt args}
+\doc{Invokes restart handler \emph{n}, as specified by the list of
+handlers printed out by a subordinate evaluation loop.  \texttt{(ret 0)},
+which returns control to the top level evaluation loop, is always in
+effect.}
+
+The following dialogue with Oaklisp illustrates some of these
+points.
+
+\begin{verbatim}
+Welcome to Oaklisp 2.2.0
+Oaklisp evaluation loop.
+  Active handlers:
+  0: Return to top level.
+> (with-open-file (inf "fone.nums" in) (car (read inf)))
+
+Error: Unable to open "fone.nums" for READ access.
+Oaklisp evaluation loop.
+  Active handlers:
+  0: Return to top level.
+  1: Supply a file to READ instead (none to retry "fone.nums").
+  2: Return to debugger level 1.
+>> (call/cc identity)                ;get error context.
+#<Op 1363>
+>> (set foo (fluid *))               ;stash it away.
+
+Warning: Installing FOO in #<Locale USER-LOCALE 1365>.
+#<Op FOO 1363>
+>> (ret 0)                           ;back to top level.
+
+Invoking handler "Return to top level."
+  Active handlers:
+  0: Return to top level.
+> (describe foo)                     ;inspect continuation.
+
+#<Op FOO 1363> is of type #<Type OPERATION 1366>.
+ from #<Type OPERATION 1366>:
+    LAMBDA? : #<Object 1367>         ;what's this thing?
+    CACHE-TYPE : #<Undefined IVAR IVAR-UNDEFINED-VALUE 1368>
+    CACHE-METHOD : #<Undefined IVAR IVAR-UNDEFINED-VALUE 1368>
+    CACHE-TYPE-OFFSET : #<Undefined IVAR IVAR-UNDEFINED-VALUE 1368>
+#<Op FOO 1363>
+> (describe (object-unhash 1367))
+
+#<Object 1367> is of type #<Type 1369>.
+ from #<Type 1369>:
+    THE-CODE : #<VLmixin 1370>
+    THE-ENVIRONMENT : #<VLmixin 1371>
+#<Object 1367>
+> (foo 0)                            ;re-enter error context.
+0
+>> (ret 1 "phone.nums")              ;resume computation.
+
+Invoking handler "Supply a file to READ instead (none to retry "fone.nums")."
+268-7598                             ;got that phone number!
+> (exit)
+
+Oaklisp stopped itself.
+\end{verbatim}
+
+Using the error system effectively is an important part of providing
+the user with a helpful interface.  Details on the error system can be
+found in Section~\ref{errors}.

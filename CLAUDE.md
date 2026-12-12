@@ -10,9 +10,10 @@ Oaklisp is a self-hosting, object-oriented dialect of Scheme (Lisp-1) featuring 
 src/emulator/       C bytecode VM/emulator (~6K lines)
 src/world/          Oaklisp runtime + compiler (~145 .oak files, ~22K lines)
 src/misc/           Contributed code (unit tests, uniq)
+doc/manual/         The Oaklisp Manual (LaTeX): a tutorial, then doc/lang's chapters extended into a full reference; every example is checked by tests/manual.oak
 doc/lang/           Language manual (LaTeX)
 doc/lim/            Implementation manual (LaTeX)
-doc/summary/        Concise programmer reference (LaTeX); the three PDFs are tracked beside their .tex sources, set in Latin Modern
+doc/summary/        Concise programmer reference (LaTeX); the four PDFs are tracked beside their .tex sources, set in Latin Modern
 doc/examples/       Example Oaklisp programs
 man/man1/           Man page template (oaklisp.1.in)
 resources/          Desktop entry, icon, shell completions (bash, zsh, fish)

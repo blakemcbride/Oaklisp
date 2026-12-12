@@ -1,0 +1,281 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+\chapter{Types and Methods} \label{tut-objects}
+
+This chapter is about what makes Oaklisp different from other dialects
+of Scheme: every value is an object of some type, types are objects
+too, and new types and operations are made the same way as the
+system's own.
+
+\section{Everything Has a Type}
+
+\df{get-type} returns the type of any value, and a type is itself a
+value, which prints as a \texttt{Type} (a \texttt{Coercable} type is
+one that has a coercer, as described in section~\ref{sec:coercion}):
+\begin{verbatim}
+> (get-type 3)
+#<Type FIXNUM 1471>
+> (get-type "hi")
+#<Coercable STRING 1472>
+> (get-type '(1 2))
+#<Type CONS-PAIR 1474>
+> (get-type (get-type 3))
+#<Type TYPE 1475>
+\end{verbatim}
+The type of a type is \df{type}, whose own type is \texttt{type} again.
+At the root of the hierarchy is \df{object}, from which every type
+inherits.  \texttt{(is-a? \emph{x} \emph{type})} is true when \emph{x}
+is of \emph{type} or one of its subtypes.
+
+\section{Operations and Methods}
+
+An \emph{operation} is something to call.  By itself it does nothing:
+what it does to an argument is up to a \emph{method}, chosen by the
+type of the first argument.  \df{define-instance} makes an operation,
+and \df{add-method} gives it methods.  Here are two new types, each
+with an operation \texttt{area} that knows how to measure it:
+\begin{verbatim}
+(define-instance area operation)
+
+(define-instance circle type '(radius) (list object))
+(define-instance rectangle type '(width height) (list object))
+
+(add-method (initialize (circle radius) self r)
+  (set! radius r)
+  self)
+
+(add-method (initialize (rectangle width height) self w h)
+  (set! width w)
+  (set! height h)
+  self)
+
+(add-method (area (circle radius) self)
+  (* 22/7 radius radius))
+
+(add-method (area (rectangle width height) self)
+  (* width height))
+\end{verbatim}
+\texttt{(define-instance \emph{name} \emph{type} \emph{args}\ldots)}
+defines \emph{name} as \texttt{(make \emph{type} \emph{args}\ldots)}.
+An operation is made from the type \df{operation}, and a type from the
+type \df{type}, given a list of the names of its \emph{instance
+variables}, the variables each of its objects has, and a list of its
+supertypes.  (Loading the file again keeps the same objects, so the
+objects made before keep working with the new methods.)
+
+The header of an \texttt{add-method} names the operation, then the
+type in parentheses together with the instance variables the method
+uses, then the parameters: \texttt{self}, the object the operation was
+called on, and the rest of the arguments.  \df{make} makes an object of
+a type, with its instance variables not yet set, and calls
+\df{initialize} on it with any further arguments; the
+\texttt{initialize} methods above set the instance variables and
+return the object, which is what \texttt{make} returns.
+\begin{verbatim}
+> (area (make circle 7))
+154
+> (area (make rectangle 3 4))
+12
+> (map area (list (make circle 1) (make rectangle 2 5)))
+(22/7 10)
+\end{verbatim}
+\texttt{(area 5)} is an error, since \texttt{area} has no method for
+numbers: ``no method for \texttt{\#<Op AREA 1479>} with 1 arg: 5.''
+
+\section{Defaults and Functions}
+
+A method for \df{object} applies to everything that has no method of
+its own, so it supplies a default:
+\begin{verbatim}
+(define-instance perimeter operation)
+
+(add-method (perimeter (object) self)
+  'unknown)
+
+(add-method (perimeter (circle radius) self)
+  (* 2 22/7 radius))
+
+> (list (perimeter (make circle 7))
+        (perimeter (make rectangle 1 2))
+        (perimeter 'x))
+(44 UNKNOWN UNKNOWN)
+\end{verbatim}
+A function is nothing but an operation with one method, for
+\texttt{object}: \texttt{(lambda (x) \ldots)} is short for
+\texttt{(add-method ((make operation) (object) x) \ldots)}.  So a
+function, the system's included, can be given methods for particular
+types afterwards:
+\begin{verbatim}
+(define (shape-name s) 'shape)
+
+(add-method (shape-name (circle) self)
+  'circle)
+
+> (list (shape-name (make circle 1))
+        (shape-name (make rectangle 1 1))
+        (shape-name 3))
+(CIRCLE SHAPE SHAPE)
+\end{verbatim}
+
+\section{Inheritance}
+
+A type inherits the methods of its supertypes.  A tile is a
+rectangle whose sides are equal:
+\begin{verbatim}
+(define-instance tile type '() (list rectangle))
+
+(add-method (initialize (tile) self side)
+  (^super rectangle initialize self side side))
+
+> (area (make tile 5))
+25
+> (is-a? (make tile 5) rectangle)
+#T
+\end{verbatim}
+\texttt{tile} has no \texttt{area} method of its own, so the one for
+\texttt{rectangle} is used.  Its \texttt{initialize} method passes the
+work on to \texttt{rectangle}'s with \df{\^{}super}, which calls the
+method a given supertype would use.
+
+A tile has the instance variables \texttt{width} and
+\texttt{height}, but its own methods cannot name them: instance
+variables are private to the methods of the type that declares them.
+Only \texttt{rectangle}'s methods can use \texttt{width} and
+\texttt{height}, and a tile gets at them by calling those methods.
+Since names of instance variables are never inherited, the names
+chosen by one type cannot clash with another's.
+
+\section{Mixins}
+
+A type can have several supertypes, and inherits from all of them.
+A \emph{mixin} is a type meant to be combined with others, adding one
+capability.  It has no supertypes of its own, \texttt{'()}, so that
+methods for \texttt{object} do not shadow those of the types it is
+mixed with: methods are found by searching the supertypes depth first,
+from left to right.
+\begin{verbatim}
+(define-instance named type '(name) '())
+(define-instance name-of operation)
+
+(add-method (name-of (named name) self)
+  name)
+
+(add-method (initialize (named name) self n)
+  (set! name n)
+  self)
+
+(define-instance named-circle type '() (list named circle))
+
+(add-method (initialize (named-circle) self n r)
+  (^super named initialize self n)
+  (^super circle initialize self r))
+
+(define wheel (make named-circle "wheel" 2))
+
+> (list (name-of wheel) (area wheel))
+("wheel" 88/7)
+\end{verbatim}
+\df{describe} shows an object's instance variables, type by type:
+\begin{verbatim}
+> (describe wheel)
+
+#<Object WHEEL 1490> is of type #<Type NAMED-CIRCLE 1491>.
+ from #<Type NAMED 1492>:
+    NAME : "wheel"
+ from #<Type CIRCLE 1493>:
+    RADIUS : 2
+#<Object WHEEL 1490>
+\end{verbatim}
+The last line is the value of \texttt{describe}, the object itself.
+
+\section{Printing}
+
+An object prints as \texttt{\#<Object \ldots>} until its type has a
+method for \df{print}, which takes the object and a stream to write on:
+\begin{verbatim}
+(add-method (print (circle radius) self stream)
+  (format stream "#<Circle of radius ~A>" radius))
+
+> (list (make circle 2) wheel)
+(#<Circle of radius 2> #<Circle of radius 2>)
+\end{verbatim}
+The wheel uses the method too, since it is a circle.
+
+\section{Settable Operations}
+
+An operation made from \df{settable-operation} can also be the target
+of \texttt{set!}.  The method that does the setting belongs to the
+operation's \df{setter}:
+\begin{verbatim}
+(define-instance radius-of settable-operation)
+
+(add-method (radius-of (circle radius) self)
+  radius)
+
+(add-method ((setter radius-of) (circle radius) self new)
+  (set! radius new))
+
+(define c1 (make circle 1))
+(set! (radius-of c1) 10)
+
+> (area c1)
+2200/7
+\end{verbatim}
+This is how \texttt{(set! (car \emph{pair}) \ldots)} and
+\texttt{(set! (nth \emph{vector} \emph{i}) \ldots)} work
+(chapter~\ref{sides}).
+
+\section{Types of Types}
+
+Since a type is an object, its type can have instance variables and
+methods too.  A type made from a subtype of \texttt{type} carries
+those instance variables; they serve as what other languages call
+class variables.  Here every widget counts the widgets made:
+\begin{verbatim}
+(define-instance counted-type type '(count) (list type))
+(define-instance widget counted-type '() (list object))
+
+(define-instance reset-count! operation)
+(define-instance count-one! operation)
+(define-instance count-of operation)
+
+(add-method (reset-count! (counted-type count) self)
+  (set! count 0))
+
+(add-method (count-one! (counted-type count) self)
+  (set! count (+ count 1)))
+
+(add-method (count-of (counted-type count) self)
+  count)
+
+(add-method (initialize (widget) self)
+  (count-one! widget)
+  self)
+
+(reset-count! widget)
+(make widget)
+(make widget)
+
+> (count-of widget)
+2
+\end{verbatim}
+\texttt{widget} is made from \texttt{counted-type} rather than
+\texttt{type}, so it has a \texttt{count}, and the methods for
+\texttt{counted-type} apply to it.
+
+Chapters~\ref{types} and~\ref{methods} of the reference describe types,
+methods and the dispatch rules in full.

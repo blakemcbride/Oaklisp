@@ -1,0 +1,408 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+\chapter{Data, Functions and Control} \label{tut-basics}
+
+This chapter covers the part of Oaklisp it shares with other dialects
+of Scheme: the kinds of data, variables, functions, conditionals,
+loops and sequences.  Readers who know Scheme can skim it, but should
+look at sections~\ref{tut-truth} and~\ref{tut-sequences}, where
+Oaklisp differs.
+
+\section{Kinds of Data}
+
+\paragraph{Numbers.}
+Integers are \emph{fixnums} while they fit in a machine word (62 bits
+on a 64-bit machine) and \emph{bignums} beyond, and arithmetic changes
+from one to the other as needed.  Dividing integers that do not divide
+evenly gives a \emph{fraction}, kept exactly in lowest terms.  There
+are no floating-point numbers: a number written with a decimal point is
+read as the fraction it stands for.
+\begin{verbatim}
+> (* 99999999999 99999999999)
+9999999999800000000001
+> (+ 1/3 1/6)
+1/2
+> 0.75
+3/4
+\end{verbatim}
+Integers can be written in other bases, as in \texttt{\#xFF},
+\texttt{\#b1011}, \texttt{\#o17} or \texttt{\#3r120}.  Chapter~\ref{numbers}
+describes the numeric operations, and how fractions can be printed
+with a decimal point.
+
+\paragraph{Characters} are written with \texttt{\#\bs}:
+\texttt{\#\bs a}, \texttt{\#\bs Z}, \texttt{\#\bs 7}, and a few by name,
+\texttt{\#\bs space}, \texttt{\#\bs newline} and \texttt{\#\bs tab}
+among them.
+
+\paragraph{Strings} are written in double quotes.  A backslash puts a
+double quote or a backslash in one: \texttt{"say \bs"hi\bs""}.
+
+\paragraph{Symbols} are names, such as \texttt{x}, \texttt{square} or
+\texttt{list->string}.  The reader turns the letters of a symbol into
+upper case, so \texttt{square} and \texttt{SQUARE} are the same symbol.
+To keep lower-case letters, or to put spaces or parentheses in a
+symbol, write it between vertical bars: \texttt{|Hello World|}.
+
+\paragraph{Lists} are written in parentheses, and their elements can be
+anything, lists included: \texttt{(1 "two" (3 4))}.  The empty list is
+\texttt{()}.
+
+\paragraph{Vectors} are written \texttt{\#(1 2 3)}.  A vector can get at
+any of its elements in the same time, where a list has to be walked.
+
+\paragraph{True and false.}
+\texttt{\#t} is true and \texttt{\#f} is false; \texttt{t} and
+\texttt{nil} are names for them.
+
+\section{Quoting}
+
+Since a list is a call, a list meant as data has to be \emph{quoted},
+and so does a symbol meant as itself rather than as the name of a
+variable.  \texttt{(quote \emph{x})}, written \texttt{'\emph{x}} for
+short, evaluates to \emph{x} itself:
+\begin{verbatim}
+> '(a b c)
+(A B C)
+> 'square
+SQUARE
+> (list 'a (+ 1 2) "c")
+(A 3 "c")
+\end{verbatim}
+\df{list} makes a list of the values of its arguments, so its
+arguments are evaluated and the result is new each time; a quoted list
+is a constant.
+
+\section{Lists}
+
+A list is a chain of \emph{pairs}.  \df{cons} makes a pair of two
+values, its \df{car} and its \df{cdr}; a list is a pair whose car is
+the first element and whose cdr is the rest of the list, and the cdr of
+the last pair is the empty list.
+\begin{verbatim}
+> (cons 1 '(2 3))
+(1 2 3)
+> (car '(a b c))
+A
+> (cdr '(a b c))
+(B C)
+> (cons 1 2)
+(1 . 2)
+\end{verbatim}
+The last example is a pair whose cdr is not a list, which prints with a
+dot.  \texttt{(car (cdr \emph{x}))} can be written
+\texttt{(cadr \emph{x})}, and so on for up to four \texttt{a}s and
+\texttt{d}s; \df{first}, \df{second} and so on to \df{tenth} name the
+elements directly.  Other operations on lists:
+\begin{verbatim}
+> (length '(a b c))
+3
+> (append '(1 2) '(3) '(4 5))
+(1 2 3 4 5)
+> (reverse '(1 2 3))
+(3 2 1)
+> (nth '(a b c) 2)
+C
+> (last '(a b c))
+C
+> (memq 'c '(a b c d))
+(C D)
+\end{verbatim}
+\df{nth} counts from zero.  \df{memq} returns the part of the list
+starting with the element it looks for, or false if it is not there.
+
+\section{Variables}
+
+\df{define} at the top level of a program makes a global variable, and
+\df{set\protect\bang} changes the value of a variable:
+\begin{verbatim}
+(define total 0)
+
+> (set! total (+ total 5))
+5
+\end{verbatim}
+(From here on, definitions are shown as they would be in a file, and
+the read-eval-print loop's messages about installing names are left
+out.)
+\df{let} makes local variables for the expressions in its body, and
+the value of a \texttt{let} is the value of the last of them.
+\df{let*} is the same, except that each initial value can use the
+variables before it:
+\begin{verbatim}
+> (let ((a 3) (b 4))
+    (+ (* a a) (* b b)))
+25
+> (let* ((a 3) (b (* a 2)))
+    (list a b))
+(3 6)
+\end{verbatim}
+
+\section{Functions}
+
+A function is made by \df{lambda}, which takes a list of parameters
+and a body:
+\begin{verbatim}
+> ((lambda (x y) (+ x y)) 3 4)
+7
+\end{verbatim}
+\texttt{(define (\emph{name} \emph{parameters}\ldots) \emph{body}\ldots)}
+is short for \texttt{(define \emph{name} (lambda (\emph{parameters}\ldots)
+\emph{body}\ldots))}.  Functions are values, so they can be passed to
+other functions, stored, and returned.  \df{map} calls a function on
+every element of a list and returns the list of results:
+\begin{verbatim}
+> (map (lambda (x) (* x x)) '(1 2 3 4))
+(1 4 9 16)
+> (map + '(1 2 3) '(10 20 30))
+(11 22 33)
+\end{verbatim}
+A function made inside another one can use the variables around it,
+even after the outer function has returned; each call of
+\texttt{make-counter} below makes a counter with a variable of its own:
+\begin{verbatim}
+(define (make-counter)
+  (let ((n 0))
+    (lambda ()
+      (set! n (+ n 1))
+      n)))
+
+(define c (make-counter))
+
+> (c)
+1
+> (c)
+2
+\end{verbatim}
+A parameter list that ends in a dot and a name takes any number of
+arguments after the ones before the dot, and the name gets them as a
+list.  \df{apply} calls a function with the elements of a list as its
+arguments:
+\begin{verbatim}
+(define (average first . rest)
+  (/ (apply + first rest)
+     (+ 1 (length rest))))
+
+> (average 1 2 3 4)
+5/2
+\end{verbatim}
+
+\section{Truth and Conditionals} \label{tut-truth}
+
+In Oaklisp, \texttt{\#f} and the empty list are the same object, so
+the empty list is false, and false prints as \texttt{()}.  Every other
+value is true, zero and the empty string included.
+\begin{verbatim}
+> (eq? '() #f)
+#T
+> (if 0 'yes 'no)
+YES
+> (memq 'z '(a b c))
+()
+\end{verbatim}
+\df{if} evaluates its test and then one of the two expressions after
+it.  Without the second, the value when the test is false is an
+undefined value, which prints as \texttt{\#<Undefined IF \ldots>}.
+\df{cond} tries tests in turn and evaluates the body of the first one
+that is true, \texttt{else} being always true:
+\begin{verbatim}
+(define (sign n)
+  (cond ((negative? n) 'minus)
+        ((zero? n) 'zero)
+        (else 'plus)))
+
+> (map sign '(-5 0 7))
+(MINUS ZERO PLUS)
+\end{verbatim}
+\df{case} compares a value with lists of constants:
+\begin{verbatim}
+> (case 3
+    ((1 2) 'low)
+    ((3 4) 'middle)
+    (else 'high))
+MIDDLE
+\end{verbatim}
+\texttt{(when \emph{test} \emph{body}\ldots)} evaluates the body when the
+test is true, and \df{unless} when it is false.  \df{and} and \df{or}
+evaluate their arguments from left to right and stop as soon as the
+answer is known: \texttt{and} returns false or the last value,
+\texttt{or} the first true value.  \df{not} turns false into
+\texttt{\#t} and everything else into false.
+
+\section{Equality}
+
+\df{eq?} is true of two references to the same object.  Small integers,
+characters and symbols are always the same object when they are equal,
+but two strings or lists with the same contents usually are not.
+\df{eqv?} also compares numbers by value, and \df{equal?} compares
+strings, lists and vectors by their contents.  \df{=} compares numbers
+only.
+\begin{verbatim}
+> (eq? 'apple 'apple)
+#T
+> (eq? "abc" "abc")
+()
+> (equal? "abc" "abc")
+#T
+> (equal? '(1 (2 3)) (list 1 (list 2 3)))
+#T
+> (= 1/2 2/4)
+#T
+\end{verbatim}
+
+\section{Repetition}
+
+A function can call itself:
+\begin{verbatim}
+(define (factorial n)
+  (if (= n 0)
+      1
+      (* n (factorial (- n 1)))))
+
+> (factorial 25)
+15511210043330985984000000
+\end{verbatim}
+A call that is the last thing a function does is a \emph{tail call},
+and it does not use up any space, so a function that calls itself only
+in tail position runs as a loop, however many times it repeats.  A
+\emph{named let} makes such a loop in place: it names a local function
+whose parameters are the variables of the \texttt{let}, and calls it
+with their initial values.
+\begin{verbatim}
+> (let loop ((i 1) (acc '()))
+    (if (> i 5)
+        acc
+        (loop (+ i 1) (cons (* i i) acc))))
+(25 16 9 4 1)
+\end{verbatim}
+\df{iterate} is the same as a named let, with the name first:
+\texttt{(iterate loop ((i 1) (acc '())) \ldots)}.  There are also
+loops that repeat a body for its effects:
+\begin{verbatim}
+> (dotimes (i 3) (format #t "~A " i))
+0 1 2 ()
+> (dolist (x '(a b c)) (format #t "~A " x))
+A B C ()
+> (let ((n 1))
+    (while (< n 100) (set! n (* n 2)))
+    n)
+128
+\end{verbatim}
+(The \texttt{()} after the output is the value of the loop.)
+\df{dotimes} counts from zero up to one less than its limit,
+\df{dolist} goes through a list, and \df{while} repeats its body while
+its test is true.  \df{do} is the general loop of Scheme:
+\begin{verbatim}
+> (do ((i 0 (+ i 1))
+       (sum 0 (+ sum i)))
+      ((= i 5) sum))
+10
+\end{verbatim}
+\df{for-each} is like \df{map}, but calls the function for its effects
+and returns no useful value.
+
+\section{Sequences} \label{tut-sequences}
+
+Lists, strings and vectors are all \emph{sequences}, and the same
+operations work on all of them: \df{length}, \df{nth}, \df{reverse},
+\df{append}, \df{copy}, \df{subseq} and \df{map} among them.  There are
+no separate \texttt{string-length} or \texttt{vector-ref} as in Scheme.
+\begin{verbatim}
+> (length "hello")
+5
+> (nth "hello" 1)
+#\e
+> (reverse #(1 2 3))
+#(3 2 1)
+> (append "abc" "def")
+"abcdef"
+> (subseq "hello world" 6 5)
+"world"
+\end{verbatim}
+\texttt{(subseq \emph{s} \emph{start} \emph{count})} takes \emph{count}
+elements starting at \emph{start}.  An element of a vector or string
+is changed with \texttt{set!} on \df{nth}, as is any place an operation
+reads (chapter~\ref{sides}):
+\begin{verbatim}
+> (let ((v (vector 1 2 3)))
+    (set! (nth v 0) 'x)
+    v)
+#(X 2 3)
+\end{verbatim}
+String constants, like quoted lists, should not be changed; \df{copy}
+makes a fresh string that can be.  \df{sort} sorts a sequence with a
+comparison, and the comparisons work on strings too:
+\begin{verbatim}
+> (sort '(3 1 2) <)
+(1 2 3)
+> (sort (list "pear" "apple" "fig") <)
+("apple" "fig" "pear")
+\end{verbatim}
+\df{member} and \df{assoc} are like \df{memq} and \df{assq} but compare
+with \df{equal?}, so they find strings and lists.  An
+\emph{association list} is a list of pairs used as a small table:
+\begin{verbatim}
+> (assq 'b '((a . 1) (b . 2)))
+(B . 2)
+> (cdr (assoc "b" '(("a" . 1) ("b" . 2))))
+2
+\end{verbatim}
+For bigger tables there are hash tables (section~\ref{sec:tables}).
+
+\section{Converting Between Types}
+
+Oaklisp converts between types with \emph{coercers}: the operation
+\texttt{(coercer \emph{type})}, written \texttt{\#\^{}\emph{type}} for
+short, turns its argument into an object of \emph{type}:
+\begin{verbatim}
+> (#^string '(#\o #\a #\k))
+"oak"
+> (#^symbol "oak")
+|oak|
+> (#^string 'oak)
+"OAK"
+> (#^number #\A)
+65
+> (#^character 97)
+#\a
+> (#^simple-vector '(1 2 3))
+#(1 2 3)
+\end{verbatim}
+\df{string->number} reads a number from a string, giving false when it
+is not one, and \texttt{(format \#f \ldots)} returns what it would have
+written as a string, which turns anything into its printed form:
+\begin{verbatim}
+> (string->number "1/3")
+1/3
+> (format #f "~A apples" (* 6 7))
+"42 apples"
+\end{verbatim}
+
+\section{Output}
+
+\df{format} is the general way to write.  Its first argument says
+where: \texttt{\#t} for the terminal (\df{standard-output}), \texttt{\#f}
+for a string, or a stream (chapter~\ref{io}).  In the control string,
+\texttt{\tld{}A} writes the next argument for people to read, \texttt{\tld{}S}
+writes it as the reader would read it back, with strings in quotes and
+characters with \texttt{\#\bs}, and \texttt{\tld{}\%} writes a newline:
+\begin{verbatim}
+> (format #f "~A and ~S" "text" "text")
+"text and \"text\""
+\end{verbatim}
+\texttt{(print \emph{x} \emph{stream})} writes \emph{x} the way
+\texttt{\tld{}S} does, \texttt{(write-char \emph{stream} \emph{char})}
+writes one character, and \texttt{(newline \emph{stream})} ends a line.

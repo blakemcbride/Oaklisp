@@ -1,0 +1,197 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+\chapter{Compiling and Running Programs} \label{compiling}
+
+Oaklisp source is always compiled before it runs: an expression typed
+at the read-eval-print loop or loaded from a source file is compiled
+to bytecode first, and then run by the emulator.  This chapter
+describes the three ways to compile a file ahead of time, to bytecode,
+to native code that runs inside the ordinary system, and to a
+stand-alone executable, and how to choose among them.
+
+\section{Bytecode} \label{sec:bytecode-files}
+
+\texttt{(compile-file \emph{locale} \emph{file-name})}
+(section~\ref{locales}), or the \dfsw{{-}{-}compile} switch, compiles
+\emph{file-name}\texttt{.oak} to the object file
+\emph{file-name}\texttt{.oa}, which \df{load} loads.  Given a name
+without an extension, \df{load} takes the object file, or the source
+when it is newer.  An object file holds bytecode for one
+architecture's packing of instructions (section~\ref{sec:architectures-lang})
+and names its globals symbolically, so it can be loaded into any world
+of that packing; the \dfsw{{-}{-}target} switch compiles for another.
+
+A file must be compiled with the locale it will be loaded into: the
+compiler expands the macros of that locale and may substitute the
+values of its constants (\df{define-constant}).  A macro defined in a
+file is not available while that file is compiled, unless it is
+defined with \df{local-syntax} or \df{define-local-syntax}
+(section~\ref{sec:macros}); a program's macros usually go in a file of
+their own, loaded before the files that use them are compiled.
+
+\section{Native Code}
+
+The switch \dfsw{{-}{-}compile-native} \emph{file} compiles
+\emph{file}\texttt{.oak} as \dfsw{{-}{-}compile} does, and then
+translates the bytecode of every function to C, in
+\emph{file}\texttt{.c}, which the C compiler turns into a shared object,
+\emph{file}\texttt{.so}.  \emph{file}\texttt{.oa} is then a stub that
+names the shared object, and loading it loads the shared object as well
+(from the same directory as the \texttt{.oa}).  The program runs in the
+ordinary system, and behaves exactly as its bytecode does: errors and
+the debugger, \df{call/cc}, redefinition of its functions, threads.
+Its own code runs typically two to four times as fast; the library it
+calls is still bytecode, unless the world is the native world below.
+
+The compilation leaves a few more files beside the source
+(\texttt{.ois}, \texttt{.needs}, \texttt{.early-needs}), which
+\texttt{oakc} uses.
+
+The C compiler used is the one Oaklisp was built with, given its flags
+and the headers of the Oaklisp build tree.  The environment variables
+\df{OAKLISP\_NATIVE\_CC}, \df{OAKLISP\_NATIVE\_CFLAGS} and
+\df{OAKLISP\_NATIVE\_INCLUDE} override the compiler, its flags and the
+directory of the headers.  The headers are not installed by
+\texttt{make install}, so native compilation, and \texttt{oakc} below,
+work in a built source tree.
+
+\section{The Native World}
+
+\texttt{make -C src/world native-world}, in the build tree, compiles the
+whole of Oaklisp natively: it makes \texttt{src/world/native}, with a
+world image whose code is native, a shared object for each of its
+files, and the library \texttt{liboaknat.a} that \texttt{oakc} links
+executables with.  The emulator runs that world when given its shared
+objects with the emulator option \dfsw{{-}{-}native-module}, one per
+file:
+\begin{verbatim}
+$ cd src/world/native
+$ oaklisp `for m in *.so; do echo --native-module $m; done` \
+          --world oakworld.bin
+\end{verbatim}
+
+\section{Stand-alone Executables}
+
+\begin{verbatim}
+oakc [options] file.oak ... [-o program]
+\end{verbatim}
+builds an executable from one or more source files.  The executable
+contains the program and the whole Oaklisp runtime as native code, and
+the world image as data: it runs no bytecode, contains no
+interpreter, reads no world file (\df{OAKWORLD} does not apply), and
+needs no Oaklisp installation.  It needs the native world, so run
+\texttt{make -C src/world native-world} first; \texttt{oakc} itself is
+in the top directory of the build tree.
+
+The sources are compiled in order, each with those before it loaded,
+so the macros of earlier files work in later ones (the top-level
+expressions of every file but the last are evaluated at build time
+too, by that loading).  When the executable runs, the top-level
+expressions of all the files are evaluated in order, and then it
+exits.  The executable's command line is the program's own: the
+program finds its arguments in \df{argline} after a \texttt{"-{}-"},
+as a program run by \texttt{oaklisp} does, since \texttt{argline} holds
+the options \texttt{oakc} built in, then \texttt{"-{}-"}, then the
+arguments the executable was given:
+\begin{verbatim}
+$ ./showargs a b
+("--eval" "(run-baked-program)" "--exit" "--" "a" "b")
+\end{verbatim}
+where \texttt{showargs.oak} is \texttt{(format \#t "\tld{}S\tld{}\%" argline)}.
+
+The options are:
+\begin{description}
+\item[\texttt{-o} \emph{program}] the name of the executable; by
+  default the first source's name without its extension.
+\item[\texttt{-{}-locale} \emph{locale}] the locale the program is
+  compiled and run in; by default \df{system-locale}.  A program written
+  for \df{user-locale} should give \texttt{-{}-locale user-locale}.
+\item[\texttt{-{}-eval} \emph{expression}] evaluate \emph{expression}
+  after the program's files have run; it may be given more than once.
+  Without \texttt{-{}-interpreter}, only simple expressions can be
+  evaluated (below).
+\item[\texttt{-w}, \texttt{-{}-whole-program}] compile the files as one
+  program: each file is first summarized (its definitions, their
+  numbers of arguments and the types of their results), then compiled
+  with all the summaries at hand.  Calls are then resolved statically
+  across files and into the runtime, small functions are expanded in
+  line across files, and generic operations whose argument types are
+  known call their methods directly.  Every static call is guarded, so
+  a function redefined at run time is still called, except where it was
+  expanded in line, which is done only for functions the program defines
+  once and never assigns or passes as a value.  The option declares that
+  no new methods are added at run time to the operations it resolves.
+\item[\texttt{-{}-ir}] keep values in C variables, rather than on
+  Oaklisp's value stack, in stretches of code that cannot trap or
+  allocate; it can be combined with \texttt{-w}.
+\item[\texttt{-{}-interpreter}] link the bytecode interpreter in.  An
+  executable evaluates or compiles an expression at run time only by
+  producing bytecode, which without the interpreter it refuses with the
+  error ``bytecode reached''.  With this option the same executable runs
+  under the emulator, so that such code is interpreted while the
+  compiled program still runs natively.  \texttt{oakc} warns, naming
+  it, when a program uses \df{eval}, \df{compile} or \df{compile-file}
+  without this option.
+\item[\texttt{-{}-strip}] leave out what the program cannot reach: the
+  locales are emptied before the image is saved, so that the collector
+  drops everything not reachable from the program, and the native code
+  of the runtime that nothing left refers to is not linked.  Nothing can
+  be looked up by name afterwards, so this excludes
+  \texttt{-{}-interpreter}, and \texttt{-{}-eval} can name only the globals
+  it uses, which are kept.
+\item[\texttt{-{}-runtime} \emph{directory}] the native runtime to link
+  with; by default the build tree's \texttt{src/world/native}.
+\item[\texttt{-{}-keep}] keep the directory of intermediate files, the
+  generated C among them, and say where it is.
+\end{description}
+An executable is large: on x86-64, some 13 megabytes once
+\texttt{strip}(1) has removed its symbols and debugging information
+(the default build compiles with \texttt{-g}), and \texttt{-{}-strip}
+makes it 10 to 15 percent smaller again.
+
+Emulator options, such as \dfsw{{-}{-}size-heap} or
+\dfsw{{-}{-}gc-stats}, cannot be given on an executable's command line,
+which is the program's.  The environment variable \df{OAKLISP\_OPTIONS}
+supplies them, as they would be written before the \texttt{-{}-} of an
+\texttt{oaklisp} command:
+\begin{verbatim}
+$ OAKLISP_OPTIONS='--size-heap 4096 --gc-stats' ./program
+\end{verbatim}
+It applies to \texttt{oaklisp} too, before the options of its command
+line.
+
+\section{Choosing}
+
+\begin{itemize}
+\item While writing and debugging a program, use the ordinary system:
+  load the source, or compile to bytecode, and natively compile the
+  files whose speed matters.  Everything stays visible to the
+  read-eval-print loop and the debugger.
+\item To deliver a program, build an executable with \texttt{oakc};
+  add \texttt{-w} for the optimizations across files, \texttt{-{}-ir}
+  for the C variables, and \texttt{-{}-strip} when the program looks
+  nothing up by name at run time.
+\item A program that evaluates expressions at run time needs
+  \texttt{-{}-interpreter}, and cannot be stripped.
+\item A program meant for people who have Oaklisp can also be
+  delivered as a world image with the program loaded
+  (section~\ref{tut-worlds}).
+\end{itemize}
+Natively compiled code and executables print exactly what the bytecode
+prints, errors and their messages included: the error system, the
+printer and the rest of the library are the same code, compiled the
+same way.

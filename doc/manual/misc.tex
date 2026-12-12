@@ -1,0 +1,166 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+
+\chapter{Miscellaneous} \label{misc}
+
+\section{Tables} \label{sec:tables}
+
+The types are \df{generic-hash-table}, its subtype
+\df{equal-hash-table}, and \df{eq-hash-table}, all subtypes of
+\df{hash-table}.  The
+access interface is \df{present?}, which returns a \df{pair} whose
+\df{car} is the key and whose \df{cdr} is the associated value.  A
+different interface to hash tables is provided by the T-style
+\df{table-entry} operation which returns the associated value or
+\df{\#f} if the key isn't in the table.  The setter of either
+operation can be used to add, modify, and remove associations.
+
+% src: hash-table.oak:36
+\ty{hash-table}
+\doc{The abstract supertype of the hash tables.  On any hash table,
+\df{length} is the number of associations; \texttt{(set! (length
+\emph{table}) 0)} removes them all, and setting any other length is an
+error.  \texttt{(\#\^{}list-type \emph{table})} is a list of the
+association pairs \texttt{(\emph{key} .\ \emph{value})} in no
+particular order, the table's own pairs, as \df{present?} returns
+them, so changing one's \df{cdr} changes the table.  Setting an
+association's value to \df{\#f} removes it, so \df{\#f} (or
+\texttt{()}) cannot be stored as a value.}
+
+% src: hash-table.oak:44
+\makin{generic-hash-table}{key-hash-op equal-op}
+\doc{A table whose keys are compared with \emph{equal-op}.
+\emph{Key-hash-op} takes a key to an integer, the same integer for keys
+that \emph{equal-op} finds equal.}
+
+% src: hash-table.oak:162
+\makin{eq-hash-table}{}
+\doc{A table whose keys are compared with \df{eq?}.}
+
+% src: hash-table.oak:308
+\ty{equal-hash-table}
+\doc{A subtype of \df{generic-hash-table} whose keys are compared with
+\df{equal?}, so lists, strings, vectors and numbers are found by value.
+\df{make-equal-hash-table} makes one.}
+
+% src: hash-table.oak:260
+\op{make-eq-hash-table}{}
+\doc{\texttt{(make eq-hash-table)}.}
+
+% src: hash-table.oak:313
+\op{make-equal-hash-table}{}
+\doc{\texttt{(make equal-hash-table)}.}
+
+% src: hash-table.oak:153
+\op{make-string-hash-table}{}
+\doc{A \df{generic-hash-table} for string keys, compared with
+\df{equal?}, so case matters.  A key that is not a string is an
+error.}
+\begin{verbatim}
+(let ((h (make-equal-hash-table)))
+  (set! (table-entry h (list 1 "a")) 'yes)
+  (list (table-entry h (list 1 "a"))   ; => yes
+        (present? h (list 1 "a"))      ; => ((1 "a") . yes)
+        (table-entry h 'other)))       ; => ()
+\end{verbatim}
+
+\so{present?}{table key}
+\doc{Returns \texttt{(\emph{key \dt val})} pair, or \df{\#f} if not present.
+Its setter takes the new value, not a pair.}
+
+\so{table-entry}{table key}
+\doc{Returns value indexed by \emph{key} or \df{\#f} if not present.}
+
+% src: weak.oak:20
+\op{object-hash}{object}
+\doc{A fixnum identifying \emph{object}: the same for the same object
+for as long as it lives, across garbage collections, and different for
+different objects.  \df{object-unhash} takes it back to the object.
+It goes by identity, as \df{eq?} does.  The first call on an object
+adds an entry to the system's weak pointer table; for a fixnum or a
+character that entry is never freed.  The
+\texttt{\textasciitilde{}!}\ directive of \df{format} prints it.}
+
+
+
+
+
+\section{Delays}
+
+Oaklisp's delays provide Scheme's \df{delay} and \df{force}, and
+extend those primitive facilities in two ways.  First, the system will
+automatically force promises when appropriate.  For instance, \texttt{(+
+2 (delay 3))} does not signal an error; it returns \texttt{5}.
+Similarly, delays are printed transparently, slightly violating
+read/print consistency.  Secondly, the delay facility is user
+extensible.  Users can create new kinds of delays that have special
+protocols, for instance numeric delays that do not force themselves
+upon arithmetic operations, but instead make more and more complicated
+delays.
+
+A promise in the tail of a list is forced when the list operations
+come to it, and a promise of \texttt{()} ends the list for them: so
+\texttt{(cons 1 (delay (f)))} is a lazy list, and \texttt{(length (cons
+1 (delay '())))} is \texttt{1}.  This holds for the operations of
+Chapter~\ref{Sequences} and \df{map}, \df{for-each}, \df{any?},
+\df{every?}, \df{apply}, \df{dolist} and the rest of the system's
+list operations.  But a promise is forced when an operation is sent to
+it, not when it is compared: \df{null?} is \df{eq?} to \texttt{()},
+and a truth test compares with \texttt{()} too, so neither forces a
+promise.  A loop of one's own that ends on \df{null?} forces the tail
+before testing it, as in \texttt{(null?\ (force l))}.
+
+
+\sform{delay}{expression}
+\doc{This immediately returns a \emph{promise} for \emph{expression},
+without actually computing \emph{expression}.  This promise does not
+compute \emph{expression} until it is forced, at which point it
+returns the value of \emph{expression}, computing it if it hasn't
+already done so.}
+
+\op{force}{x}
+\doc{If \emph{x} is a promise, it is forced to compute its value, which
+is returned.  If \emph{x} is not a promise, it itself is returned.}
+
+\ty{promise}
+\doc{The type of Scheme's promises.  \df{delay} itself now returns a
+\df{future-obj} (Chapter~\ref{threads}), which is \df{forcible} too
+but not a \df{promise}: \texttt{(is-a?\ (delay 1) promise)} is
+false.}
+
+\ty{forcible}
+\doc{This is an abstract type, of which \df{promise} and
+\df{future-obj} are concrete subtypes.  Subtypes of \df{forcible} are expected to respond to the
+\df{force} operation in a sensible fashion.  Oaklisp's system
+internals sometimes force instances of \df{forcible} automatically,
+for instance when sending them messages for which no appropriate
+method can otherwise be found.}
+
+\fv{forcible-print-magic}
+\doc{Controls how delays are printed.  This is how \texttt{(delay 'foo)}
+would print under various settings of \texttt{forcible-print-magic}.
+\begin{center}
+\begin{tabular}{ll}\toprule
+\textbf{value}             & \textbf{print style} \\ \midrule
+\texttt{\#f}          & \texttt{\#<DELAY 3462>}   \\
+\texttt{indicate}    & \texttt{\#[DELAY FOO 3462]}\\
+\texttt{transparent} & \texttt{FOO}               \\ \bottomrule
+\end{tabular}
+\end{center}
+The default is \df{transparent}.  A setting of \df{indicate} is more
+instructive if you encounter odd behavior that might be due to
+delays.}

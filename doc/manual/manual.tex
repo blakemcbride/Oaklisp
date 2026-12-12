@@ -1,0 +1,95 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+% The Oaklisp Manual: The Oaklisp Language Manual (doc/lang), expanded
+% with a tutorial, the user-level names it left out, and how to compile
+% and run programs.  Part I teaches; Part II is the reference.  Every
+% example is checked by tests/manual.oak.
+
+\documentclass[12pt]{book}
+\input{../manprelude.tex}
+
+\begin{document}
+
+\input{../mandefs}
+
+% For the tutorial: a backslash and a tilde in typewriter text.
+\newcommand{\bs}{\textbackslash{}}
+\newcommand{\tld}{\textasciitilde{}}
+
+% Long typewriter names do not hyphenate: let lines stretch instead of
+% running into the margin.
+\setlength{\emergencystretch}{3em}
+
+\frontmatter
+\include{cover}
+\include{preface}
+\tableofcontents
+
+\mainmatter
+
+\part{Learning Oaklisp}
+\include{tut-start}
+\include{tut-basics}
+\include{tut-objects}
+\include{tut-macros}
+\include{tut-errors}
+\include{tut-programs}
+
+\part{Reference}
+\include{intro}
+\include{types}
+\include{methods}
+\include{sides}
+\include{locales}
+\include{dynamic}
+\include{threads}
+\include{control}
+\include{sequences}
+\include{strings}
+\include{numbers}
+\include{io}
+\include{misc}
+\include{user}
+\include{compiling}
+
+\backmatter
+
+\nocite{OAKLANG88}
+\nocite{CLOOPS}
+\nocite{FLAVORS2}
+\nocite{MVC}
+\nocite{R3RS}
+\nocite{SCHEME-DECLARATIVE}
+\nocite{SCHEME-PAP}
+\nocite{SNYDER86}
+\nocite{T}
+\nocite{T-MAN}
+\nocite{OAK-PAP}
+\nocite{3LISP}
+\nocite{FLAVORS1}
+\nocite{CLtL}
+\nocite{MULTILISP85}
+\nocite{ACTORS78}
+\nocite{CITY-TRASH}
+\nocite{PEARLMUTTER-LANG90A}
+\nocite{PEARLMUTTER99}
+
+\bibliography{../oakman}
+
+\printindex
+
+\end{document}

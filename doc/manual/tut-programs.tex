@@ -1,0 +1,206 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+\chapter{Programs} \label{tut-programs}
+
+This chapter puts the pieces together into programs: reading and
+writing files, keeping a program's names to itself, reading the
+command line, and the ways to run a program, from loading its source
+to building a stand-alone executable.
+
+\section{Files} \label{tut-files}
+
+Input and output go through \emph{streams}.  \df{with-open-file}
+opens a file, binds a variable to the stream, evaluates its body, and
+closes the file however the body is left.  The mode is \texttt{in}
+to read, \texttt{out} to write a new file, or \texttt{append} to add to
+the end of one:
+\begin{verbatim}
+(with-open-file (s "squares.txt" out)
+  (dotimes (i 5)
+    (format s "~A~%" (* i i))))
+\end{verbatim}
+\df{read} reads the next expression from a stream, a number, a string,
+a list, whatever is written there, the way the read-eval-print loop
+reads what is typed.  At the end of the file it returns the object
+\df{the-eof-token}:
+\begin{verbatim}
+(define (sum-file name)
+  (with-open-file (s name in)
+    (iterate loop ((total 0))
+      (let ((x (read s)))
+        (if (eq? x the-eof-token)
+            total
+            (loop (+ total x)))))))
+
+> (sum-file "squares.txt")
+30
+\end{verbatim}
+So the simplest way to keep data in a file is to write it with
+\texttt{\tld{}S} and read it back with \texttt{read}.  \df{read-char}
+reads one character at a time, and \texttt{\#t} and \texttt{\#f} given
+to \df{format} as a stream stand for the terminal and for a string, as
+before.  Chapter~\ref{io} describes streams in full.
+
+\section{Locales} \label{tut-locales}
+
+Every name is looked up in a \emph{locale}.  A locale holds variables
+and macros, and has a list of superior locales in which it looks up
+the names it does not have itself.  The read-eval-print loop starts in
+\df{user-locale}, whose only superior is \df{oaklisp-locale}, the
+locale of the language: everything this manual describes.  A
+\texttt{define} of a new name installs it in the current locale,
+\texttt{user-locale}, which is what the warnings of
+chapter~\ref{tut-start} were saying.  The implementation itself lives
+in \df{system-locale}, which has everything, the internals included,
+and the compiler in \df{compiler-locale}.
+
+A program can have a locale of its own, so that its names do not
+collide with another program's.  \texttt{(make locale \emph{superiors})}
+makes one, \texttt{load} and \texttt{compile-file} take one, and
+\texttt{eval} evaluates an expression in one:
+\begin{verbatim}
+(define fib-locale (make locale (list oaklisp-locale)))
+(load "fib.oak" fib-locale)
+
+> (eval '(fib 10) fib-locale)
+55
+\end{verbatim}
+A file must be compiled with the locale it will be loaded into, since
+its names are resolved there.  The \texttt{-{}-locale} option sets the
+locale for the options after it:
+\texttt{oaklisp -{}- -{}-locale system-locale -{}-load prog} loads
+\texttt{prog} where the internals are visible too.
+
+\section{The Command Line}
+
+The global variable \df{argline} holds the options given after the
+first \texttt{-{}-} on the command line, as a list of strings.  By
+convention, a program's own arguments come after a second
+\texttt{-{}-}, where Oaklisp's option processing does not look:
+\begin{verbatim}
+;;; fib.oak
+
+(define (fib n)
+  (if (< n 2)
+      n
+      (+ (fib (- n 1)) (fib (- n 2)))))
+
+(define (main)
+  (let ((args (member "--" argline)))
+    (dolist (a (if args (cdr args) '()))
+      (let ((n (string->number a)))
+        (format #t "fib(~A) = ~A~%" n (fib n))))))
+
+(main)
+\end{verbatim}
+\begin{verbatim}
+$ oaklisp -- --load fib --exit -- 20 25
+Warm booting ........(DEFINE (FIB N) (IF # N ...))...
+Variables installed in #<Locale USER-LOCALE 1469>: FIB.
+(DEFINE (MAIN) (LET # #))...
+Variables installed in #<Locale USER-LOCALE 1469>: MAIN.
+(MAIN)...
+fib(20) = 6765
+fib(25) = 75025
+Loaded fib.oak.
+\end{verbatim}
+\texttt{(exit \emph{status})} ends a program with an exit status for
+the shell; the status after an error that was never handled is not
+zero, so a script that fails says so.
+
+\section{Four Ways to Run a Program}
+
+The same source runs four ways, which differ in speed and in what is
+needed to run them.
+
+\paragraph{From source.} \texttt{(load "fib")} or
+\texttt{-{}-load fib} evaluates the source; the compiler compiles each
+expression before evaluating it.
+
+\paragraph{As bytecode.} \texttt{(compile-file \emph{locale} "fib")} or
+\texttt{-{}-compile fib} writes \texttt{fib.oa}, which loads at once.
+This is how the system itself is built, and the usual way.
+
+\paragraph{As native code.} \texttt{-{}-compile-native fib} compiles
+the file to C, and the C to a shared object, \texttt{fib.so}, with the
+C compiler Oaklisp was built with; \texttt{fib.oa} is then a small stub
+that loads it.  The program runs inside the ordinary system, as
+bytecode does, but its own code runs two to four times as fast; time
+spent in the library, which is still bytecode, is not saved.
+{\small
+\begin{verbatim}
+$ oaklisp -- --compile-native fib --exit
+Warm booting ........oaklisp: compiling "fib" natively......done.
+$ oaklisp -- --load fib --exit -- 30
+Warm booting ........Variables installed in #<Locale USER-LOCALE 1469>: FIB, MAIN.
+fib(30) = 832040
+Loaded fib.oa.
+\end{verbatim}}
+
+\paragraph{As a stand-alone executable.} \texttt{oakc} compiles a
+program, and the whole of the Oaklisp runtime with it, to one
+executable, which needs no world file, no emulator and no Oaklisp
+installation to run:
+\begin{verbatim}
+$ oakc --locale user-locale fib.oak -o fib
+oakc: compiling fib.oak
+oakc: baking the world
+oakc: cc fib.c
+oakc: cc main
+oakc: linking fib
+$ ./fib 20 30
+fib(20) = 6765
+fib(30) = 832040
+\end{verbatim}
+The program is compiled in \texttt{user-locale}, where it was written
+(\texttt{oakc} uses \texttt{system-locale} unless told otherwise).  An
+executable's command line is the program's own, so its arguments are
+given as they are; the program still finds them after a \texttt{"-{}-"}
+in \texttt{argline}, which \texttt{oakc} puts there.
+An executable cannot compile new code as it runs, so a program that
+calls \texttt{eval} needs \texttt{oakc -{}-interpreter}.
+Chapter~\ref{compiling} describes the compilers and the options of
+\texttt{oakc}.
+
+\section{Saving a World} \label{tut-worlds}
+
+A world is the whole state of a running Oaklisp, so a session can be
+saved and resumed later, with every definition in it.
+\texttt{(dump-world "mine.bin")} writes the running world to a file
+and goes on; \texttt{oaklisp -{}-world mine.bin} starts it again.  The
+emulator option \texttt{-{}-dump} saves the world when Oaklisp exits:
+{\small
+\begin{verbatim}
+$ oaklisp --dump fib-world.bin -- --load fib --exit
+Warm booting ........Variables installed in #<Locale USER-LOCALE 1469>: FIB, MAIN.
+Loaded fib.oa.
+About to dump the oaklisp world.
+Dumping in binary.
+$ oaklisp --world fib-world.bin -- --eval '(format #t "~A~%" (fib 15))' --exit
+Warm booting ........610
+\end{verbatim}}
+A world with an application loaded is a way to deliver it to people
+who have Oaklisp; an executable built by \texttt{oakc} is the way for
+those who do not.
+
+\section{Where to Go Next}
+
+Part~II describes every part of the language.  Chapter~\ref{threads}
+describes threads: Oaklisp runs lightweight processes of its own, and,
+when built with \texttt{configure -{}-enable-threads}, operating-system
+threads that run them in parallel.  The examples that come with
+Oaklisp, in \texttt{doc/examples}, are complete small programs.

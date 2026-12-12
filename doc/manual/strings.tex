@@ -1,0 +1,120 @@
+%% Copyright (C) 2026 Blake McBride
+
+\chapter{Characters, Strings and Symbols} \label{strings}
+
+Strings are vectors of characters, so the sequence operations of
+Chapter~\ref{Sequences} work on them: \df{length}, \df{nth} (settable),
+\df{subseq}, \df{append}, \df{copy}, \df{reverse}, \df{sort} and the
+rest.  \df{equal?}\ compares two strings character by character, case
+and all.  The coercers convert between strings and other sequences:
+\texttt{(\#\^{}string '(\#\textbackslash{}a \#\textbackslash{}b))} is
+\texttt{"ab"}, and \texttt{(\#\^{}list-type "ab")} a list of
+characters.  Strings are written and read with \df{format} and the
+string streams of Chapter~\ref{io}.
+
+\section{Strings}
+
+% src: strings.oak:72
+\op{make-string}{length $[$character$]$}
+\doc{A new string of \emph{length} characters, each \emph{character},
+or the character of code 0 when it is omitted.  A negative
+\emph{length}, or a \emph{character} that is not a character, is an
+error.}
+
+% src: strings.oak:201
+\op{upcase}{object}
+% src: strings.oak:202
+\op{downcase}{object}
+\doc{Given a character, the character in upper or lower case; given a
+string, a new string of the characters so converted.  Only the ASCII
+letters \texttt{a}--\texttt{z} and \texttt{A}--\texttt{Z} change.
+\evto{(upcase "Hello, World")}{"HELLO, WORLD"}.  Anything else, a
+symbol included, is an error.}
+
+\section{Characters}
+
+% src: subtypes.oak:44
+\cty{character}
+\doc{The type of characters.  Its coercer takes a character code from
+0 to 255 to the character: \evto{(\#\^{}character 97)}{\#\textbackslash{}a};
+any other number is an error.  \texttt{(\#\^{}number \emph{c})} is the
+code of the character \emph{c}.}
+
+% src: predicates.oak:59
+\pr{char?}{object}
+\doc{True when \emph{object} is a character.}
+
+% src: read-token.oak:250
+\op{digit?}{character radix}
+\doc{True when \emph{character} is a digit in \emph{radix}, which is
+required: the digits \texttt{0}--\texttt{9}, then for a radix above 10
+the letters from \texttt{a} or \texttt{A} on.  \evto{(digit?\
+\#\textbackslash{}f 16)}{\#t}, \evto{(digit?\ \#\textbackslash{}8
+8)}{()}.}
+
+% src: read-token.oak:263
+\op{digit-value}{character}
+\doc{The value of the digit \emph{character}: 0--9 for
+\texttt{0}--\texttt{9}, 10--35 for the letters of either case.  It
+does no checking: any other character gives a meaningless number, so
+test with \df{digit?} first.}
+
+% src: print-integer.oak:23
+\op{digit->char}{n}
+\doc{The digit character for \emph{n} from 0 to 35, upper case for 10
+and above: \evto{(digit->char 11)}{\#\textbackslash{}B}.  No range
+check is made.}
+
+% src: subtypes.oak:67
+\op{graphic?}{character}
+\doc{True when \emph{character} is a printing ASCII character,
+\texttt{!}\ through \textasciitilde{} (codes 33 to 126).  Space, the
+control characters and codes above 126 are not graphic.  The argument
+must be a character.}
+
+\section{Symbols}
+
+% src: kernel.oak:93
+\cty{symbol}
+\doc{The type of symbols.  Its coercer interns a string, or any
+sequence of characters: \evto{(\#\^{}symbol "BAR")}{BAR}.
+\texttt{(\#\^{}string \emph{symbol})} is the symbol's name, which
+should not be modified.}
+
+% src: predicates.oak:57
+\pr{symbol?}{object}
+\doc{True when \emph{object} is a symbol.}
+
+% src: symbols.oak:34
+\op{intern}{string}
+\doc{The symbol whose name is \emph{string}, made and entered in the
+symbol table if there is none.  The name is taken as it is, with no
+case conversion: \texttt{(intern "FOO")} is \texttt{foo}, but
+\texttt{(intern "foo")} is the symbol that prints as
+\texttt{|foo|}.  A new symbol's name is a copy of \emph{string}, so
+changing the string afterwards does not change the symbol.  Given a
+symbol made with \texttt{(make symbol \emph{name})} whose name is not
+yet in the table, \df{intern} enters that symbol and returns it.}
+
+% src: symbols.oak:89
+\op{gensym}{prefix}
+\doc{A new symbol whose name is \emph{prefix}, a string or symbol as
+\texttt{\textasciitilde{}A} prints it, followed by a decimal count
+that every call advances: \texttt{(gensym "G")} might return
+\texttt{G16}.  The prefix is required.  Unlike Common Lisp's, the
+symbol is interned, so reading its name gives the same symbol.}
+
+% src: symbols.oak:97
+\op{generate-symbol}{prefix}
+\doc{Another name for \df{gensym}: the two are \df{eq?}.}
+
+% src: symbols.oak:99
+\op{genvar}{}
+\doc{\texttt{(gensym "v")}: a fresh symbol such as \texttt{|v22|},
+for macros that need a variable name of their own.}
+
+% src: symbols.oak:100
+\op{genvar/1}{object}
+\doc{\texttt{(genvar)}, ignoring \emph{object}; for mapping, as in
+\texttt{(map genvar/1 \emph{list})}, which gives a fresh variable per
+element.}

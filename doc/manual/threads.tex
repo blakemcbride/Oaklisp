@@ -1,0 +1,245 @@
+%% Copyright (C) 2026 Barak A. Pearlmutter
+
+\chapter{Threads} \label{threads}
+
+Oaklisp has two kinds of concurrency.  \emph{Processes} are
+lightweight: any number of them share one or more operating-system
+threads under a scheduler of Oaklisp's own, switching at
+\df{pause} and when preempted, and they are what \df{future},
+\df{delay} and the semaphores of this chapter are built on.
+\emph{Threads} are operating-system threads: with an emulator built
+with thread support (\texttt{configure --enable-threads}) Oaklisp
+code runs on several of them at once, and a program may make one of
+its own with \df{make-thread}.
+
+Each thread runs one process from a thunk to its end, and that
+process runs on no other thread: waiting for a mutex, a future or a
+semaphore parks the thread, and \df{pause} only yields it.  That process
+starts with a copy of its creator's fluid bindings and its creator's
+winding stack, so \df{bind} and \df{wind-protect} nest as they would
+in a call; global variables and all other objects are shared.  But a
+throw to a \df{catch} of another process, its creator's included, is
+an error, and so is calling a continuation of another thread.  The
+runtime's own tables (the symbol table, the locales, the streams) are
+safe to use from several threads at once, and \df{format} writes a
+call's whole output to a stream at once; a hash table of the program's
+own is safe to read while another thread writes it, but two writers
+need a mutex.
+
+\section{Processes} \label{sec:processes}
+
+A \emph{process} is a lightweight thread of control.  Processes run
+one at a time on each operating-system thread, switching when the
+running process calls \df{pause}, waits for a semaphore or a future,
+or is preempted.  A new process starts with a copy of its creator's
+fluid bindings, error handlers included.
+
+% src: multiproc.oak:77
+\ty{process}
+\doc{The type of process descriptors.  \texttt{(make process)} makes
+one with a new process id and a copy of the current fluid bindings,
+but does not run anything; use \df{process-run-fn}.}
+
+% src: multiproc.oak:139
+\op{current-process}{}
+\doc{The process descriptor of the running process.}
+
+% src: multiproc.oak:80
+\op{process-id}{process}
+\doc{The id of \emph{process}, a fixnum; each new process gets the
+next one.}
+
+% src: multiproc.oak:708
+\op{process-run-fn}{operation arguments}
+\doc{Makes a new process that applies \emph{operation} to the list
+\emph{arguments} and ends, queues it to run, and returns \texttt{()}
+at once.  The new process runs when the scheduler next switches, for
+instance when the current process calls \df{pause}.  An error in it
+that a handler inherited from the creator would handle by throwing
+(as \df{catch-errors} does) cannot throw into another process: the
+process is ended instead, with a message on standard error.}
+\begin{verbatim}
+(let ((r '()))
+  (process-run-fn (lambda (a b) (set! r (list a b))) '(1 2))
+  (pause)
+  r)                                          ; => (1 2)
+\end{verbatim}
+
+% src: multiproc.oak:548
+\op{lwp}{thunk}
+\doc{Low level, used by the scheduler: queues \emph{thunk} to be called
+as the current process the next time the scheduler switches.
+\emph{Thunk} is called from inside that switch and must not return:
+if it does, the process that was switching away goes on, and its own
+queued continuation is resumed later as well, so it runs twice.
+Programs should use \df{process-run-fn} or \df{future}.}
+
+% src: multiproc.oak:201
+\ty{mutex}
+\doc{The type of mutexes; \texttt{(make mutex)} makes an anonymous
+one.  See \df{acquire-mutex}, \df{release-mutex} and \df{with-mutex}.}
+
+% src: multiproc.oak:206
+\so{mutex-name}{mutex}
+\doc{The name of \emph{mutex}, used in the report of a long wait;
+\df{\#f} for an anonymous one.  \df{make-named-mutex} sets it.}
+
+% src: multiproc.oak:649
+\op{pause}{}
+\doc{Lets the other processes queued to run go first; the calling
+process is queued behind them and resumes when its turn comes.  In a
+thread made by \df{make-thread} it only yields the operating-system
+thread.}
+
+\section{Semaphores}
+
+% src: multiproc.oak:860
+\ty{semaphore}
+\doc{A counting semaphore.  \texttt{(make semaphore)} makes one with
+the count 0.  \texttt{(signal \emph{semaphore})} adds one to the count
+and, if a process is waiting, lets the first waiter go on; it returns
+\texttt{()}.}
+
+% src: multiproc.oak:862
+\op{wait}{semaphore}
+\doc{Subtracts one from the count of \emph{semaphore}.  If the count is
+then negative the process waits until a \df{signal} lets it go on (a
+thread made by \df{make-thread} parks meanwhile).  Returns
+\texttt{()}.  If no other process is left that could signal the
+semaphore, \df{wait} signals an error: \texttt{Deadlock: no process is
+left to signal the semaphore.}}
+\begin{verbatim}
+(define s (make semaphore))
+(process-run-fn (lambda () (signal s)) '())
+(wait s)                 ; => (), once the new process has signaled
+\end{verbatim}
+
+\section{Futures}
+
+% src: multiproc.oak:928
+\makin{future-obj}{thunk}
+\doc{The type of the objects \df{delay} and \df{future} return (it is
+\df{forcible}, but not a \df{promise}).  \texttt{(make future-obj
+\emph{thunk})} makes one directly, as \df{delay} does: the first
+\df{force} calls \emph{thunk} and every force returns its value, which
+is computed once.  Like a promise, it is forced by operations that
+need its value.  If \emph{thunk} signals an error, every force signals
+\texttt{The future's computation failed:} followed by the error's
+message.}
+\begin{verbatim}
+(define f (make future-obj (lambda () (+ 1 2))))
+(force f)                ; => 3
+(+ f 1)                  ; => 4
+\end{verbatim}
+
+% src: multiproc.oak:1030
+\mc{future}{\dt body}
+\doc{Returns at once a \df{future-obj} for the value of \emph{body}
+and starts a new process computing it.  \df{force} returns the value,
+waiting for the computation, or doing it itself if no process has
+started on it yet; an error in \emph{body} is signaled again by every
+\df{force}, as for \df{future-obj}.}
+\begin{verbatim}
+(force (future (* 6 7)))                      ; => 42
+\end{verbatim}
+
+\section{Threads}
+
+\op{make-thread}{thunk $[$name$]$}
+\doc{Starts an operating-system thread running \emph{thunk} and
+returns its \df{thread} object at once.  \emph{Name} is for
+messages and \df{thread-name}; by default the threads are numbered.
+An error if the emulator has no thread support.}
+
+\op{thread-join}{thread $[$milliseconds$]$}
+\doc{Waits for \emph{thread} to finish and returns the value of its
+thunk; joined again, returns it again.  If the thunk signaled an
+error that nothing in the thread handled, \df{thread-join} signals an
+error in the joiner, carrying the thread's.  With \emph{milliseconds},
+waits at most that long and returns \texttt{\#f} if the thread is
+still running.  While it waits, the joiner's own operating-system
+thread is parked: no other process runs on it meanwhile.}
+
+\op{thread-alive?}{thread}
+\doc{Whether \emph{thread} has not finished yet.}
+
+\op{thread-name}{thread}
+\doc{The name \emph{thread} was made with.}
+
+\op{current-thread}{}
+\doc{The \df{thread} object of the thread this is called on; the
+main thread's is named \texttt{main}, a scheduler thread's
+\texttt{scheduler}.}
+
+\op{thread-count}{}
+\doc{The number of operating-system threads running Oaklisp code.}
+
+\op{thread-sleep}{milliseconds}
+\doc{Suspends the calling thread for \emph{milliseconds}.}
+
+\section{Mutexes}
+
+A mutex may be held by one process at a time.  It is held by a
+\emph{process}: a process that is preempted inside a critical section
+and resumed on another thread still holds it, and only the holder may
+release it.  A mutex is reentrant: the holder may acquire it again,
+and must release it as many times.
+
+\op{make-named-mutex}{name}
+\doc{A new mutex, named for messages; \texttt{(make mutex)} makes an
+anonymous one.}
+
+\op{acquire-mutex}{mutex}
+\doc{Waits until \emph{mutex} is free and takes it.  While it waits
+the thread runs other processes or sleeps (a thread made by
+\df{make-thread} sleeps); it does not spin.  A wait
+that goes on for seconds is reported on standard error, naming the
+mutex and its holder.}
+
+\op{release-mutex}{mutex}
+\doc{Releases \emph{mutex}; an error if the caller does not hold it.}
+
+\mc{with-mutex}{mutex \dt body}
+\doc{Evaluates \emph{body} holding \emph{mutex}, releasing it however
+the body is left, including by a throw.}
+
+\section{Condition Variables}
+
+\ty{condition-variable}
+\doc{The type; \texttt{(make condition-variable)} makes one.  Used
+with a mutex that protects the state being waited for.}
+
+\op{condition-wait}{condition-variable mutex $[$milliseconds$]$}
+\doc{The caller must hold \emph{mutex}.  Releases it, waits until the
+condition variable is notified (or for at most \emph{milliseconds}),
+takes \emph{mutex} again and returns \texttt{\#t}, or \texttt{\#f}
+after a timeout.  Wake-ups can be spurious: test the condition in a
+loop around the wait.}
+
+\op{condition-notify}{condition-variable}
+\doc{Wakes one waiter, if any; whether there was one.}
+
+\op{condition-notify-all}{condition-variable}
+\doc{Wakes every waiter; how many.}
+
+\section{Atomic Operations}
+
+These act on a cell given as a locative, as \texttt{(make-locative
+(car x))} or \texttt{(make-locative variable)}, and compare with
+\df{eq?}, so they are for fixnums and objects, not bignums.
+
+\op{compare-and-swap}{locative old new}
+\doc{If the cell holds \emph{old} (by \df{eq?}), stores \emph{new}
+and returns \emph{old}; otherwise returns what the cell holds,
+unchanged.  Atomic with respect to every other thread.}
+
+\op{fetch-and-add}{locative n}
+\doc{Adds \emph{n} to the fixnum in the cell and returns the value it
+had.}
+
+\section{Examples}
+
+Two programs in \texttt{doc/examples}: \texttt{parallel-map.oak}, a
+\df{map} that runs each application on a thread of its own, and
+\texttt{producer-consumer.oak}, a bounded queue with a mutex and two
+condition variables between a producer thread and a consumer.

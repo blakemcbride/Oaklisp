@@ -1,0 +1,424 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+
+\chapter{Sequences} \label{Sequences}
+
+Sequences are manipulated using the \df{nth} operation, which is
+settable, and locatable on lists and vectors but not on strings.  The
+sequence hierarchy is shown in figure~\ref{fig:seqhier}.
+
+\index{\texttt{sequence}}
+\index{\texttt{vector-type}}
+\index{\texttt{simple-vector}}
+\index{\texttt{list-type}}
+\index{\texttt{string}}
+\index{\texttt{pair}}
+\index{\texttt{null-type}}
+\index{\texttt{cons-pair}}
+\index{\texttt{lazy-cons-pair}}
+
+\begin{figure}[h]
+\centerline{\input{graphic-seqhier}}
+\caption{The sequence type hierarchy.  Abstract types are in plain face
+and instantiable ones in bold.} \label{fig:seqhier}
+\end{figure}
+
+\section{Sequence Types}
+
+% src: kernel.oak:58
+\ty{sequence}
+\doc{The abstract supertype of all sequences, the types that \df{nth}
+and \df{length} work on: \df{list-type} and \df{vector-type}.}
+
+% src: vector-type.oak:22
+\cty{vector-type}
+\doc{The abstract supertype of the vectors, \df{simple-vector} and
+\df{string}, a subtype of \df{sequence}.  So a string is a vector:
+\evto{(vector?\ "a")}{\#t}.  Simple vectors print as
+\texttt{\#(\emph{element} \ldots)}.}
+
+% src: kernel.oak:75
+\ty{cons-pair}
+\doc{The type of the pairs \df{cons} makes, a subtype of \df{pair};
+\texttt{(make cons-pair \emph{a} \emph{d})} is \texttt{(cons \emph{a}
+\emph{d})}.}
+
+% src: kernel.oak:73
+\ty{null-type}
+\doc{The type of \texttt{()}, its only instance.  It is a subtype of
+\df{list-type} but not of \df{pair}.}
+
+\section{Type Predicates}
+
+\pr{sequence?}{object}
+\pr{vector?}{object}
+\pr{string?}{object}
+\pr{list?}{object}
+\pr{pair?}{object}
+\pr{null?}{object}
+\pr{atom?}{object}
+
+
+% src: interpreter.oak:284
+\pr{proper-list?}{object}
+\doc{True when \emph{object} is \texttt{()} or a chain of pairs ending
+in \texttt{()}.  A promise in the tail is forced.}
+
+% src: expand.oak:25
+\op{improper-list?}{object}
+\doc{The object that ends an improper list, the final \df{cdr} when it
+is not \texttt{()}, and \texttt{()} for a proper list.  So it is true
+exactly when \emph{object} is not a proper list:
+\evto{(improper-list?\ '(1 2 .\ 3))}{3}.  An object that is neither
+a pair nor \texttt{()} is returned itself.}
+
+\section{Sequence Operations}
+
+These operations work on all sequences.
+
+\op{length}{list}
+\lo{nth}{list n}
+\lo{last}{list}
+\lo{tail}{list n}
+\op{copy}{sequence}
+
+\op{append}{sequence1 sequence2}
+\doc{Returns a sequence of the type of \emph{sequence1}.  The
+arguments must all be of the same type, except that when the first is
+a list the last one may be anything at all: as in Scheme, it becomes the
+tail of the result, so \texttt{(append '(1 2) 3)} is
+\texttt{(1 2 . 3)}.  A mismatch between any of the others is an
+error.}
+\op{append\protect\bang}{sequence1 sequence2}
+\doc{Most sequences have immutable lengths, and hence are not
+appropriate arguments to \df{append\protect\bang}.  The major exception is lists.
+The same rule about the last argument applies here as in \df{append}.}
+
+\op{reverse}{sequence}
+\op{reverse\protect\bang}{sequence}
+
+Some mapping operations are also applicable to sequences, and are
+documented in Section~\ref{sec:controlmap}.
+
+% src: conses.oak:152
+\op{first}{sequence}
+\op{second}{sequence}
+\op{third}{sequence}
+\op{fourth}{sequence}
+\op{fifth}{sequence}
+\op{sixth}{sequence}
+\op{seventh}{sequence}
+\op{eighth}{sequence}
+\op{ninth}{sequence}
+\op{tenth}{sequence}
+\doc{\texttt{(nth \emph{sequence} 0)} through \texttt{(nth
+\emph{sequence} 9)}, so they work on any sequence:
+\evto{(first "abc")}{\#\textbackslash{}a}.  They are functions, not
+settable: \texttt{(set! (first l) x)} is an error; use \df{nth} or
+\df{car}.  An index past the end is an error.}
+
+% src: mapping.oak:27, sequences.oak:208
+\op{head}{sequence n}
+\doc{A new sequence of the type of \emph{sequence} holding its first
+\emph{n} elements; the counterpart of \df{tail}.
+\evto{(head '(1 2 3 4) 2)}{(1 2)}, \evto{(head "abcd" 2)}{"ab"}.  An
+\emph{n} greater than the length is an error.  It is not settable.}
+
+% src: ops.oak:31, sequences.oak:159, sequences.oak:204, strings.oak:616
+\op{subseq}{sequence start length}
+\doc{A new sequence of the type of \emph{sequence} holding the
+\emph{length} elements starting at index \emph{start}.  Note that the
+third argument is a length, not an end index.  The result is always a
+copy, even of the whole sequence.  A range that does not lie within
+\emph{sequence} is an error, \texttt{Index \ldots{} out of bounds}.}
+\begin{verbatim}
+(subseq '(a b c d e) 1 3)   ; => (b c d)
+(subseq "abcde" 1 3)        ; => "bcd"
+\end{verbatim}
+
+% src: ops.oak:23, sequences.oak:61
+\op{fill\protect\bang}{sequence object}
+\doc{Stores \emph{object} into every element of \emph{sequence}, a
+list, vector or string, and returns \emph{sequence}.  Into a string
+only a character can be stored.}
+
+% src: ops.oak:32, sequences.oak:20
+\op{subsequence?}{sequence1 sequence2}
+\doc{If the elements of \emph{sequence1} occur in order as a
+contiguous run of \emph{sequence2}, compared with \df{equal?}, the
+index in \emph{sequence2} where the first such run starts; otherwise
+\df{\#f}.  The two may be of different types, and an empty
+\emph{sequence1} gives 0.  \evto{(subsequence?\ "lo w" "hello
+world")}{3}, \evto{(subsequence?\ '(2 3) (vector 1 2 3))}{1}.}
+
+% src: sort.oak:26
+\op{sort}{sequence predicate}
+\doc{A new sequence of the type of \emph{sequence} (a list, vector or
+string) holding its elements in the order given by \emph{predicate}, a
+strict order such as \df{<}.  The sort is a stable merge sort: elements
+neither of which is before the other keep their order.  Given a
+non-strict order such as \df{<=}, such elements come out reversed.}
+\begin{verbatim}
+(sort '(3 1 2) <)                          ; => (1 2 3)
+(sort (vector 3 1 2) <)                    ; => #(1 2 3)
+(sort '((b . 1) (a . 1) (c . 0))
+      (lambda (x y) (< (cdr x) (cdr y))))  ; => ((c . 0) (b . 1) (a . 1))
+\end{verbatim}
+
+% src: sort.oak:27
+\op{sort\protect\bang}{sequence predicate}
+\doc{Like \df{sort}, but destructive.  A vector or string is sorted in
+place and returned.  A list is sorted by relinking its own pairs and
+the sorted list is returned; the first pair of the old list need not
+be first any more, so use the result: \texttt{(set! l (sort!\ l <))}.}
+
+% src: ops.oak:28, sequences.oak:286, strings.oak:611
+\op{remove}{sequence object}
+\doc{A copy of \emph{sequence}, a list or a string, without the
+elements \df{eq?} to \emph{object}.  Note the order of the arguments,
+sequence first.  Vectors are not supported.  The list is always
+copied, even when nothing is removed.
+\evto{(remove '(a b a c) 'a)}{(b c)}, \evto{(remove "banana"
+\#\textbackslash{}a)}{"bnn"}.  Because the test is \df{eq?},
+\texttt{(remove '("a" "b") "a")} removes nothing.}
+
+% src: ops.oak:29, sequences.oak:294
+\op{remove-if}{list predicate}
+\doc{A copy of \emph{list} without the elements for which
+\emph{predicate} is true: \evto{(remove-if '(1 2 3 4 5) odd?)}{(2 4)}.
+Lists only.}
+
+\section{Vector Constructors}
+
+\op{vector}{\dt objects}
+\doc{Returns a \df{simple-vector} containing \emph{objects}.}
+\makin{simple-vector}{length}
+\coercer{simple-vector}{sequence}
+
+
+\section{List Constructors}
+
+\op{list}{\dt objects}
+\makin{list-type}{length fill-value}
+\coercer{list-type}{sequence}
+\op{cons}{object1 object2}
+\makin{lazy-cons-pair}{car-thunk cdr-thunk}
+\mc{lazy-cons}{car-form cdr-form}
+\doc{\macdef{}{(make lazy-cons-pair (lambda () \emph{car-form}) (lambda
+() \emph{cdr-form}))}}
+\op{lazy-map}{operation list \dt lists}
+\doc{Like \df{map} on lists, but the result is a lazy list, each
+element computed when first accessed; the \emph{lists} may themselves
+be lazy and unbounded.}
+
+
+% src: list.oak:110
+\op{list*}{object \dt objects}
+\doc{Like \df{list}, except that the last argument becomes the tail of
+the result rather than its last element.  At least one argument is
+needed.}
+\begin{verbatim}
+(list* 1 2 '(3 4))   ; => (1 2 3 4)
+(list* 1 2)          ; => (1 . 2)
+(list* 'a)           ; => a
+\end{verbatim}
+
+% src: list.oak:29
+\op{iota}{n}
+\doc{The list \texttt{(1 2 \ldots{} \emph{n})} for a non-negative
+integer \emph{n}; \texttt{()} when \emph{n} is 0.  A negative \emph{n}
+is an error.}
+
+% src: list.oak:35
+\op{iota0}{n}
+\doc{The list \texttt{(0 1 \ldots{} \emph{n}-1)}: \evto{(iota0
+5)}{(0 1 2 3 4)}.  A negative \emph{n} is an error.}
+
+% src: list.oak:42
+\op{splice}{lists}
+\doc{The elements of the list \emph{lists}, themselves lists, appended
+into one new list that shares no pairs with them:
+\evto{(splice '((a) (b c) () (d)))}{(a b c d)}.}
+
+% src: expand.oak:30
+\op{make-proper}{object}
+\doc{A copy of the list \emph{object} without the non-\texttt{()}
+object that ends it if it is improper: \evto{(make-proper '(1 2 .\
+3))}{(1 2)}.  A proper list gives a copy, and anything that is not a
+pair gives \texttt{()}.}
+
+\section{List Accessors}
+
+\lo{car}{pair}
+\lo{cdr}{pair}
+\lo{c$[$ad$]^{*}$r}{pair}
+\doc{The compositions of \df{car} and \df{cdr} with two to four
+\texttt{a}'s and \texttt{d}'s: \df{caar}, \df{cadr}, \df{cdar},
+\df{cddr}, \df{caaar}, \df{caadr}, \df{cadar}, \df{caddr}, \df{cdaar},
+\df{cdadr}, \df{cddar}, \df{cdddr}, \df{caaaar}, \df{caaadr},
+\df{caadar}, \df{caaddr}, \df{cadaar}, \df{cadadr}, \df{caddar},
+\df{cadddr}, \df{cdaaar}, \df{cdaadr}, \df{cdadar}, \df{cdaddr},
+\df{cddaar}, \df{cddadr}, \df{cdddar} and \df{cddddr}.  The letters
+are read right to left: \texttt{(cadr \emph{x})} is \texttt{(car (cdr
+\emph{x}))}.  They are open coded, settable and locatable:
+\texttt{(set!\ (cadr l) 'b)} stores into the second element.  Taking
+the \df{car} or \df{cdr} of \texttt{()} on the way is an error, so
+\texttt{(cadr '(1))} is one.  If you think you need more, you should
+probably be defining accessor functions or using \df{nth} or perhaps
+\df{destructure}.}
+
+\lo{last-pair}{pair}
+\doc{Takes successive \df{cdr}'s of \emph{pair} until it finds a pair
+whose \df{cdr} is not a pair, which it returns.  \evto{(last-pair '(a
+b c))}{(c)}.  \evto{(last-pair '(a b c . d))}{(c . d)}.}
+
+\mc{destructure}{template structure \dt body}
+\doc{This is for destructuring lists, and is sort of the inverse of
+backquote.  \emph{Template} is a possibly nested list of variables.
+These variables are bound to the corresponding values of
+\emph{structure} while \emph{body} is evaluated.  For instance,
+\macdef{(destructure (a (b) . c) x (foo a b c))}{(let ((a (car x))(b
+(caadr x))(c (cddr x))) (foo a b c))}.  It is guaranteed that
+\emph{structure} will be evaluated only once.  We note that \df{destructure}
+typically generates more efficient code than the corresponding code
+one might typically write.
+
+If there is a position in \emph{template} that should be ignored, one
+can place a \df{\#t} there.  For convenience and compatiblity with
+\df{destructure*}, positions in \emph{template} containing \df{()},
+\df{\#f} and \texttt{(quote \emph{x})} are also ignored.}
+
+\mc{destructure*}{template structure \dt body}
+\doc{This is just like \df{destructure} except that an error is
+signaled if \emph{structure} doesn't precisely match \emph{template}.
+Positions containing \df{\#f} and \df{()} are required to match
+literally.  Positions containing \texttt{(quote \emph{x})} are required to
+match \emph{x} literally, where \emph{x} is not evaluated.  As with
+\df{destructure}, positions containing \df{\#t} are ignored.
+
+\df{destructure*} is particularly useful in macro expanders where it
+can do much of the syntax checking automatically.}
+
+\mc{destructure**}{structure \lpar{}template \dt body\rpar\ldots{}
+$[$\lpar{}\texttt{otherwise} \dt body\rpar$]$}
+\doc{This is just like \df{destructure*} except that, when one
+template does not match, the next in line is considered.  If none
+matches, the \texttt{otherwise} clause is selected; if there is no
+\texttt{otherwise} clause, an error is signaled.}
+
+
+\section{Lists as Sets}
+
+\op{mem}{predicate object list}
+\doc{Returns the first tail of \emph{list} whose \df{car} equals
+\emph{object} according to \emph{predicate}.}
+
+\op{memq}{object list}
+\op{del}{predicate object list}
+\op{delq}{object list}
+\op{del\protect\bang}{predicate object list}
+\op{delq\protect\bang}{object list}
+
+
+
+% src: mapping.oak:586
+\op{memv}{object list}
+% src: mapping.oak:587
+\op{member}{object list}
+\doc{The first tail of \emph{list} whose \df{car} is \df{eqv?}
+(\df{memv}) or \df{equal?} (\df{member}) to \emph{object}, or
+\texttt{()}.  \evto{(member "b" '("a" "b" "c"))}{("b" "c")}, where
+\df{memq} and \df{memv} find nothing.}
+
+% src: mapping.oak:967
+\op{position-in-list}{object list}
+\doc{The index, counting from 0, of the first element of \emph{list}
+\df{eq?} to \emph{object}, or \texttt{()}:
+\evto{(position-in-list 'c '(a b c d))}{2}.}
+
+The following treat lists as sets, comparing elements with \df{eq?},
+and are meant for lists without duplicates.  Their results come in no
+promised order.
+
+% src: mapping.oak:900
+\op{union}{list1 list2}
+\doc{A list of the elements of either list: those of \emph{list1} not
+in \emph{list2} consed onto the front of \emph{list2}, which is the
+tail of the result and is not copied.  \evto{(union '(a b c) '(b
+d))}{(c a b d)}.}
+
+% src: mapping.oak:910
+\op{intersection}{list1 list2}
+\doc{A new list of the elements of \emph{list1} that are in
+\emph{list2}: \evto{(intersection '(a b c d) '(d b e))}{(d b)}.}
+
+% src: mapping.oak:922
+\op{setdifference}{list1 list2}
+\doc{A new list of the elements of \emph{list1} that are not in
+\emph{list2}, in the order of \emph{list1}:
+\evto{(setdifference '(a b c d) '(b d))}{(a c)}.}
+
+% src: mapping.oak:932
+\op{setxor}{list1 list2}
+\doc{A list of the elements that are in one of the lists but not the
+other: \evto{(setxor '(a b c) '(b c d))}{(a d)}.}
+
+% src: mapping.oak:953
+\op{subset?}{list1 list2}
+\doc{True when every element of \emph{list1} is in \emph{list2}.
+\texttt{()} is a subset of every list.}
+
+% src: mapping.oak:946
+\op{setequal?}{list1 list2}
+\doc{True when the lists have the same elements, \texttt{(null?
+(setxor \emph{list1} \emph{list2}))}.  Duplicates count against it:
+\texttt{(setequal?\ '(a a b) '(b a))} is false.}
+
+\section{Lists as Associations}
+
+\op{ass}{predicate object list}
+\op{assq}{object list}
+\lo{cdr-ass}{predicate object list}
+\lo{cdr-assq}{object list}
+
+
+
+% src: mapping.oak:576
+\op{assv}{object alist}
+% src: mapping.oak:577
+\op{assoc}{object alist}
+\doc{The first pair of \emph{alist} whose \df{car} is \df{eqv?}
+(\df{assv}) or \df{equal?} (\df{assoc}) to \emph{object}, or
+\texttt{()}.  \evto{(assoc "b" '(("a" .\ 1) ("b" .\ 2)))}{("b" .\ 2)}.}
+
+% src: mapping.oak:574
+\op{rass}{predicate object alist}
+\doc{The reverse of \df{ass}: the first pair \emph{p} of \emph{alist}
+for which \texttt{(\emph{predicate} \emph{object} (cdr \emph{p}))} is
+true, or \texttt{()}.  \evto{(rass < 1 '((a .\ 0) (b .\ 5) (c .\
+7)))}{(b .\ 5)}.}
+
+% src: mapping.oak:578
+\op{rassq}{object alist}
+\doc{The first pair of \emph{alist} whose \df{cdr} is \df{eq?} to
+\emph{object}, or \texttt{()}: \evto{(rassq 'b '((1 .\ a) (2 .\
+b)))}{(2 .\ b)}.}
+
+\section{Lists as Stacks}
+
+\mc{push}{location object}
+\mc{pop}{location}

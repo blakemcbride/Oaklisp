@@ -1,0 +1,202 @@
+% This file is part of Oaklisp.
+%
+% This program is free software; you can redistribute it and/or modify
+% it under the terms of the GNU General Public License as published by
+% the Free Software Foundation; either version 2 of the License, or
+% (at your option) any later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+% GNU General Public License for more details.
+%
+% The GNU GPL is available at http://www.gnu.org/licenses/gpl.html
+% or from the Free Software Foundation, 59 Temple Place - Suite 330,
+% Boston, MA 02111-1307, USA
+
+
+\chapter{Control} \label{control}
+
+Nonlocal control constructs like \df{call/cc} are described in section
+\ref{sec:nonlocal}.
+
+\discuss{Since control structures are not a very interesting issue,
+we followed existing Lisp dialects closely when designing this aspect
+of Oaklisp. Every control structure in this chapter does just what you
+would expect.}
+
+\section{Simple Constructs}
+
+These forms are compatible with both T \citep[chapter 5]{T-MAN} and the
+Scheme standard \citep{R3RS}.
+
+\sform{cond}{\dt clauses}
+\doc{The \emph{clauses} are run through sequentially until one is
+selected.  Each clause can be of four possible forms.  \emph{\lpar test
+\dt body\rpar} evaluates \emph{body} if \emph{test} is true.
+\emph{\lpar\df{else} \dt body\rpar} always evaluates \emph{body},
+and if present must be the last clause.  \emph{\lpar test \texttt{=>}
+operation\rpar} calls \emph{operation} on the result of \emph{test} if
+the result of evaluating \emph{test} was not \emph{false}.  \emph{\lpar
+test\rpar} is equivalent to \emph{\lpar test \texttt{=> identity}\rpar}.}
+
+\sform{if}{test consequent $[$alternate$]$}
+\pr{not}{object}
+\sform{and}{\dt tests}
+\sform{or}{\dt tests}
+\sform{iterate}{variable specs \dt body}
+\sform{block}{\dt body}
+\doc{Evaluates the forms of \emph{body} sequentially, returning (tail
+recursively) the value of the last one.}
+\sform{block0}{form \dt body}
+\doc{\meq{}{(let ((x \emph{form})) (block \dt \emph{body}) x)}}
+
+\sform{dotimes}{\lpar variable number $[$rform$]$\rpar \dt body}
+\doc{Evaluates the forms of \emph{body} with \emph{variable} bound to
+each integer from 0 to \emph{number}$-1$ in turn, and then returns the
+value of \emph{rform}, evaluated with \emph{variable} bound to
+\emph{number}, or \texttt{()} if there is none:
+\evto{(dotimes (i 3 i))}{3}.}
+\sform{dolist}{\lpar variable list $[$rform$]$\rpar \dt body}
+\doc{\meq{}{(let ((x (lambda (\emph{variable}) \dt \emph{body}))) (map x
+\emph{list}) \emph{rform})}}
+\sform{dolist-count}{\lpar variable list count-var\rpar \dt body}
+\doc{Just like \texttt{dolist} except that \emph{count-var} gives the
+count of the current element in the list, starting at zero.}
+\sform{while}{test \dt body}
+\doc{\meq{}{(let ((q (lambda () \emph{test}))(x (lambda () \dt
+\emph{body}))) (iterate aux () (cond ((\emph{q}) (\emph{x}) (aux)))))}
+except that the value is \df{while-undefined-value}.}
+\sform{unless}{test \dt body}
+\doc{\macdef{}{(if (not \emph{test}) (block \dt \emph{body})
+unless-undefined-value)}}
+% src: macros1.oak:163
+\mc{when}{test \dt body}
+\doc{\macdef{}{(if \emph{test} (block \dt \emph{body})
+when-undefined-value)}
+The value of the last form of \emph{body} if \emph{test} is true,
+otherwise \df{when-undefined-value}.}
+
+% src: macros1.oak:247
+\mc{case}{key \dt clauses}
+\doc{Evaluates \emph{key} and selects the first clause whose data
+include its value.  A clause is \emph{\lpar\lpar datum \ldots\rpar\
+\dt body\rpar}, and the data are not evaluated; the last clause may be
+\emph{\lpar\df{else} \dt body\rpar} or \emph{\lpar\df{otherwise} \dt
+body\rpar}, which is always selected.  The forms of the selected
+clause's \emph{body} are evaluated in order and the value of the last
+is returned.  The data are compared with the key as by \df{eqv?}, so
+symbols, characters and numbers of any size match, but strings and
+lists never do.  If no clause is selected, the value is
+\df{cond-undefined-value}.}
+\begin{verbatim}
+(case 3 ((1 2) 'low) ((3 4) 'mid) (else 'high))   ; => mid
+(case #\a ((#\a #\b) 'ab) (else 'other))          ; => ab
+(case "a" (("a") 'match) (else 'no-match))        ; => no-match
+\end{verbatim}
+
+% src: multiproc.oak:59
+\mc{until}{test \dt body}
+\doc{Evaluates the forms of \emph{body}, then \emph{test}, and repeats
+until \emph{test} yields true; then returns \df{\#t}.  Unlike
+\df{while}, the body is always evaluated at least once.}
+\begin{verbatim}
+(let ((i 10)) (until #t (set! i (+ i 1))) i)      ; => 11
+\end{verbatim}
+
+% src: macros1.oak:26
+\mc{comment}{\dt anything}
+\doc{Ignores its arguments, which are neither evaluated nor expanded,
+and yields the symbol \df{comment}.}
+
+\sform{do}{\lpar \lpar var initial step \rpar \ldots \rpar
+ \lpar termination-test \dt termination-body \rpar \dt body}
+\doc{\meq{}{(iterate aux ((\emph{var initial}) \ldots)
+(cond (\emph{termination-test} \dt \emph{termination-body})
+      (else (block \dt \emph{body}) (aux \emph{step} \ldots))))}}
+
+% src: operations.oak:170
+\op{identity}{object}
+\doc{Returns \emph{object}.  It is open coded.}
+
+
+\section{Dispatching on Type} \label{sec:select-type}
+
+These forms choose among clauses by the type of an object, as an
+operation chooses among its methods, but within one expression.  A
+clause is \emph{\lpar\lpar type \ldots\rpar\ \dt body\rpar}: the
+\emph{type} expressions are evaluated, and the clause is selected if
+the object is an instance of one of them (\df{subtype?} of its type).
+A clause \emph{\lpar\df{otherwise} \dt body\rpar} is always selected.
+The value is that of the last form of the selected clause's
+\emph{body}.
+
+% src: macros1.oak:181
+\mc{select-type}{object \dt clauses}
+\doc{Evaluates \emph{object} once and selects the first clause that
+fits it.  If none does, the value is \df{cond-undefined-value}.  A
+promise is not forced: it is an object of its own type.}
+\begin{verbatim}
+(define (classify x)
+  (select-type x
+    ((integer) 'int)
+    ((string symbol) 'name)
+    (otherwise 'other)))
+(map classify (list 1 "a" 'b 1/2))   ; => (int name name other)
+\end{verbatim}
+
+% src: macros1.oak:194
+\mc{fselect-type}{selector \dt clauses}
+\doc{Like \df{select-type}, but forces promises: if no clause other
+than \df{otherwise} fits the object and it is \df{forcible} (a promise
+or a future), it is forced and the clauses are tried again with its
+value.  \emph{Selector} must be a variable, which is rebound to the
+forced value within the clauses, or \emph{\lpar variable
+expression\rpar}, which binds \emph{variable} to the value of
+\emph{expression}; any other form is taken apart as the latter.  An
+\df{otherwise} clause must come last.  Since forcing happens only when
+no clause fits, a clause for \df{forcible} or \df{object} catches a
+promise unforced.}
+\begin{verbatim}
+(fselect-type (v (delay 7)) ((integer) (+ v 1)))           ; => 8
+(fselect-type (v (delay 1)) ((forcible) 'forc) ((integer) 'int))
+                                                           ; => forc
+\end{verbatim}
+
+% src: macros1.oak:236
+\mc{eselect-type}{object \dt clauses}
+% src: macros1.oak:241
+\mc{efselect-type}{selector \dt clauses}
+\doc{Like \df{select-type} and \df{fselect-type}, with a final clause
+that signals an error, \texttt{Inappropriate type.}, if no clause
+fits.}
+
+\section{Mapping Constructs} \label{sec:controlmap}
+
+Although these can be used as control constructs, they can also be
+thought of as ways to manipulate data structures.  \df{map} maps an
+operation over some sequences generating a sequence of results.
+\df{for-each}, which doesn't save the results, is used when the
+operation is called for effect only.  For all of these, the order of
+evaluation is undefined; the system may apply the operation to the
+various elements of the sequence in any order it desires.
+
+\op{map}{operation \dt sequences}
+\op{mapcdr}{operation \dt lists}
+\doc{Applies \emph{operation} to successive ``cdrs'' rather than to
+elements, and returns a list of the returned values.}
+\op{for-each}{operation \dt sequences}
+\op{for-each-cdr}{operation \dt lists}
+\doc{Like \df{mapcdr} but for effect only.}
+\op{map\protect\bang}{operation \dt sequences}
+\doc{Like \df{map}, except that the returned values are destructively
+placed into the successive storage locations of the first \emph{sequence}.}
+
+% src: mapping.oak:343
+\op{map-and-reverse}{operation list \dt lists}
+\doc{Like \df{map} on lists, but the results come in reverse order.
+The \emph{operation} is applied to the elements first to last, and the
+mapping stops at the end of \emph{list}; a later list shorter than
+\emph{list} is an error.  \evto{(map-and-reverse + '(1 2 3) '(10 20
+30))}{(33 22 11)}.}
+
