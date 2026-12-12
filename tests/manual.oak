@@ -693,6 +693,12 @@
 " (capture-out (lambda () (error-return "Return a value." (show-handlers)))))) #t)
 (check "show-handlers: header" (true? (subsequence? "Active handlers:" (capture-out (lambda () (show-handlers))))) #t)
 
+;;; dump-stack
+(check "dump-stack: prints its argument first and returns ()"
+       (let* ((v #t)
+	      (out (capture-out (lambda () (set! v (dump-stack 'ds-top))))))
+	 (list v (subsequence? "DS-TOP" out)))
+       '(() 0))
 ;;; condition types
 (check "types: hierarchy" (list (subtype? general-error condition) (subtype? generic-fatal-error general-error) (subtype? proceedable-error general-error) (subtype? proceedable-error proceedable-mixin) (subtype? generic-proceedable-error proceedable-error) (subtype? operation-not-found proceedable-error) (subtype? nargs-error proceedable-error) (subtype? proceedable-fs-error proceedable-error) (subtype? proceedable-fs-error fs-error) (subtype? error-opening proceedable-fs-error) (subtype? error-opening-read error-opening) (subtype? error-opening-write error-opening) (subtype? error-opening-append error-opening) (subtype? error-changing-directory proceedable-fs-error) (subtype? proceedable-read-error proceedable-error) (subtype? proceedable-read-error read-error) (subtype? fs-error general-error) (subtype? read-error general-error) (subtype? unexpected-eof read-error) (subtype? proceedable-condition condition) (subtype? proceedable-condition proceedable-mixin)) '(#t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t))
 (check "types: proceedable-condition is not an error" (subtype? proceedable-condition general-error) #f)

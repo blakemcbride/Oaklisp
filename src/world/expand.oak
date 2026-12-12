@@ -123,7 +123,7 @@
 ;;; (rest-length rest) into (length rest).  Methods that use the rest
 ;;; name only the documented ways are left exactly as they were, and so
 ;;; are methods whose rest name starts with %, for code that plays
-;;; tricks with the stack (dump-stack).
+;;; tricks with the stack.
 
 (define (raw-rest-name? rest)
   (eq? #\% (nth (#^string rest) 0)))

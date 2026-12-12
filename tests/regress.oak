@@ -902,3 +902,18 @@
 (check "LIB-21 MAP-AND-REVERSE of six lists"
        (map-and-reverse list '(1 a) '(2 b) '(3 c) '(4 d) '(5 e) '(6 f))
        '((a b c d e f) (1 2 3 4 5 6)))
+
+;;; LIB-22: DUMP-STACK walked off the bottom of the value stack and
+;;; killed the session.  It returns (), having printed its argument
+;;; first and the stack's bottom value last.
+(define (rg-lib22 a b)
+  (let ((old standard-output) (s (make string-output-stream)))
+    (set! standard-output s)
+    (let ((v (dump-stack 'rg-lib22-top)))
+      (set! standard-output old)
+      (list v (#^string s) a b))))
+(check "LIB-22 DUMP-STACK returns"
+       (destructure (v out a b) (rg-lib22 'rg-a 'rg-b)
+	 (list v (number? (subsequence? "RG-LIB22-TOP" out))
+	       (number? (subsequence? "RG-A" out)) a))
+       '(() #t #t rg-a))

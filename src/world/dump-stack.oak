@@ -17,9 +17,24 @@
 
 ;;; Copyright (C) 1986 Kevin J. Lang & Barak A. Pearlmutter
 
-;this function uses a really evil compiler-dependent trick.
+;;; Print ARG, then every value on the value stack, the most recent
+;;; first, and return ().  The values are read out of a continuation,
+;;; whose stack segments end at the bottom of the stack; this used to
+;;; claim one more rest argument at each call, walk off the bottom and
+;;; kill the session (LIB-22).  A segment is laid out as STACKS.H's
+;;; SEGMENT_T: type, length, previous segment, then the values, the
+;;; oldest first.
 
-(define (dump-stack arg . %rest)
+(define (dump-stack arg)
   (format #t "~A~%" arg)
-  (set! %rest (+ 1 %rest))
-  (dump-stack . %rest))
+  (let ((k (%fill-continuation (%allocate continuation %continuation-size))))
+    (iterate next-segment ((seg ((%slot 1) k)))
+      (when (eq? (get-type seg) stack-segment)
+	(iterate next-value ((i (- ((%slot 1) seg) 4)))
+	  (when (>= i 0)
+	    (format #t "~A~%"
+		    (contents (%increment-locative
+			       (make-locative ((%slot 3) seg)) i)))
+	    (next-value (- i 1))))
+	(next-segment ((%slot 2) seg))))
+    '()))

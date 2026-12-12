@@ -403,10 +403,10 @@ number.}
 % src: dump-stack.oak:22
 \op{dump-stack}{object}
 \doc{Prints \emph{object} and then every value on the value stack, one
-per line, the most recent first.  It never returns: on reaching the
-bottom of the stack the emulator stops with the fatal error
-\texttt{value stack underflow}, exit status 1, ending the session.  A
-last resort for looking at a broken computation.}
+per line, the most recent first, down to the bottom of the stack, and
+returns \texttt{()}.  What the stack holds depends on how the code
+was compiled: natively compiled code leaves different values there
+than bytecode.  A last resort for looking at a broken computation.}
 
 
 
