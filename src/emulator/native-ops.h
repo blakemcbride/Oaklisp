@@ -83,6 +83,7 @@ extern int oak_rt_stream_primitive(unsigned n, ref_t ** spp);
 
 extern void oak_rt_filltag(int n);	/* synchronized */
 extern bool oak_catch_live(ref_t x);	/* synchronized */
+extern ref_t oak_cwd_char(ssize_t i);
 extern bool oak_rt_throw(void);	/* 2; synchronized, sets registers */
 extern void oak_rt_fill_continuation(void);	/* synchronized */
 extern bool oak_rt_continue(void);	/* 2; synchronized, sets registers */

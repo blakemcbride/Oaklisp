@@ -2406,6 +2406,13 @@ loop(ref_t initial_tos)
 		  PEEKVAL() = BOOL_TO_REF(oak_catch_live(PEEKVAL()));
 		  GOTO_TOP;
 
+		case 23:	/* character K of the working directory's
+				   name, () past its end */
+		  x = PEEKVAL();
+		  CHECKTAG0(x, INT_TAG, 1);
+		  PEEKVAL() = oak_cwd_char(REF_TO_INT(x));
+		  GOTO_TOP;
+
 		default:
 		  printf("\nError (vm interpreter): "
 			 "bad stream primitive %d.\n",

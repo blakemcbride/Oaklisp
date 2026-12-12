@@ -210,17 +210,16 @@ unspecified.}
 
 % src: streams.oak:407
 \so{cwd}{}
-\doc{The working directory last set with \texttt{(set! (cwd)
-\emph{directory})}, as the string given, or \df{\#f} if it has not
-been set: it does not ask the operating system.  Setting it changes
-the working directory of the emulator, against which relative file
-names are resolved, and returns \df{\#t}; if \emph{directory} cannot
-be entered, \df{error-changing-directory} is signaled.  The new value
-must be a string.}
+\doc{The name of the working directory, against which relative file
+names are resolved, as the operating system gives it (an absolute
+name), or \df{\#f} if it cannot be had.  \texttt{(set! (cwd)
+\emph{directory})} changes the working directory and returns
+\df{\#t}; if \emph{directory} cannot be entered,
+\df{error-changing-directory} is signaled.  The new value must be a
+string.}
 \begin{verbatim}
-(cwd)                    ; => #f, at first
-(set! (cwd) "/tmp")      ; => #t
-(cwd)                    ; => "/tmp"
+(set! (cwd) "/")         ; => #t
+(cwd)                    ; => "/"
 \end{verbatim}
 
 \section{Reading}

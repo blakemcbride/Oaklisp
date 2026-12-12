@@ -343,7 +343,9 @@ of `oak-native.h`.
   how warm boot and the loader keep quiet in an executable).
 - Stream primitive 18 is `file-newer?` (load-file.oak, stat mtimes):
   given a base name, `load` takes `NAME.oak` over `NAME.oa` when the
-  source is strictly newer.
+  source is strictly newer.  Stream primitive 23 is `cwd`'s: character
+  K of the working directory's name (`getcwd`, `oak_cwd_char` in
+  native-ops.c), `()` past its end.
 
 ### Stand-alone executables (`oakc`, milestones 3-4): straight C
 

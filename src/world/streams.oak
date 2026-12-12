@@ -163,7 +163,7 @@
 			      (make
 			       (mix-types oc-mixer (list open-coded-mixin operation))
 			       `((stream-primitive ,n))
-			       (nth '(0 0 0 2 2 2 1 1 2 1 1 1 2 2 4 2 4 1 4 1 1 1 1) n)
+			       (nth '(0 0 0 2 2 2 1 1 2 1 1 1 2 2 4 2 4 1 4 1 1 1 1 1) n)
 			       1)))
 			 (set! sp-alist (cons (cons n op) sp-alist))
 			 op))))))))
@@ -401,22 +401,26 @@
   (set! (unread-chars self) 0)
   (^super file-stream (setter position) self pos))
 
-;;; The current working directory.  Settable.  Currently does not use a
-;;; primitive to try to figure it out for real, but just remembers.
+;;; The current working directory, as the system names it (stream
+;;; primitive 23 gives its characters one at a time), or #f if it cannot
+;;; be had.  Settable.  It used to remember the string last set, #f
+;;; until then, relative or not, and never ask (LIB-31).
 
 (define-instance cwd settable-operation)
 
-(let ((the-cwd #f))
+(add-method (cwd (object))
+  (iterate next ((i 0) (chars '()))
+    (let ((c ((%stream-primitive 23) i)))
+      (cond (c (next (+ i 1) (cons c chars)))
+	    ((zero? i) #f)
+	    (else (#^string (reverse chars)))))))
 
-  (add-method (cwd (object)) the-cwd)
-
-  (add-method ((setter cwd) (string) self)
-    (iterate aux ((filename self))
-      (cond (((%stream-primitive 13) (%name-locative filename)
-				     (length filename))
-	     (set! the-cwd filename)
-	     #t)
-	    (else (aux (signal error-changing-directory filename)))))))
+(add-method ((setter cwd) (string) self)
+  (iterate aux ((filename self))
+    (cond (((%stream-primitive 13) (%name-locative filename)
+				   (length filename))
+	   #t)
+	  (else (aux (signal error-changing-directory filename))))))
 
 ;;; define this as a no op for now; used in top-level, so it has to be
 ;;; in the cold world, but backspace hacking streams use continuations

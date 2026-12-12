@@ -1023,3 +1023,11 @@
        '((caught caught caught caught caught caught returned) #t #t
 	 "Enter RG-LIB31-TRACED with (1).
 "))
+
+;;; LIB-31: CWD was #f until set, then the string last set, relative or
+;;; not; it never asked the system.
+(check "LIB-31 CWD asks the system"
+       (let ((d (cwd)))
+	 (list (string? d) (nth d 0)
+	       (block (set! (cwd) ".") (equal? (cwd) d))))
+       '(#t #\/ #t))

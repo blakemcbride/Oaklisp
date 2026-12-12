@@ -831,14 +831,18 @@
 (check "future-obj: error on every force" (rep (lambda () (force fg))) '(err "The future's computation failed: inside
 "))
 
-;;; cwd (last: it changes the working directory)
-(check "cwd: initially #f" (cwd) #f)
+;;; cwd (it changes the working directory, and puts it back)
+(define cwd0 (cwd))
+(check "cwd: an absolute name" (list (string? cwd0) (nth cwd0 0)) '(#t #\/))
 (check "cwd: set returns #t" (set! (cwd) ".") #t)
-(check "cwd: value is the string given" (cwd) ".")
+(check "cwd: . changes nothing" (equal? (cwd) cwd0) #t)
 (check "cwd: relative names resolved there" (let ((x (open-input-file "manual-a.txt"))) (close x) 'opened) 'opened)
+(check "cwd: example" (list (set! (cwd) "/") (cwd)) '(#t "/"))
+(set! (cwd) cwd0)
+(check "cwd: set back" (equal? (cwd) cwd0) #t)
 (check "cwd: string only" (car (rep (lambda () (set! (cwd) 'foo)))) 'err)
 (check "cwd: proceed with another directory" (bind-error-handler (error-changing-directory (lambda (e) (proceed e "."))) (set! (cwd) "/nonexistent")) #t)
-(check "cwd: after proceed" (cwd) ".")
+(check "cwd: after proceed" (equal? (cwd) cwd0) #t)
 
 ;;; signal, pause, future (names outside names-A.txt)
 (define-instance my-err type '(what) (list general-error object))

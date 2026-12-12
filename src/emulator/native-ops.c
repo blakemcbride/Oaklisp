@@ -663,6 +663,13 @@ oak_rt_stream_primitive(unsigned n, ref_t ** spp)
       sp[0] = BOOL_TO_REF(oak_catch_live(sp[0]));
       break;
 
+    case 23:
+      x = sp[0];
+      if (!TAG_IS(x, INT_TAG))
+	return 1;
+      sp[0] = oak_cwd_char(REF_TO_INT(x));
+      break;
+
     default:
       fprintf(stderr, "\nError (native code): bad stream primitive %u.\n", n);
       maybe_dump_world(333);
@@ -755,6 +762,18 @@ oak_rt_filltag(int n)
 	     INT_TO_REF(val_height() - n));
   SATB_STORE(&REF_SLOT(x, ESCAPE_OBJECT_CXT_OFF),
 	     INT_TO_REF(cxt_height()));
+}
+
+/* Character I of the name of the working directory, or () past its
+   end or when the name cannot be had: stream primitive 23, CWD's. */
+ref_t
+oak_cwd_char(ssize_t i)
+{
+  char buf[4096];
+
+  if (i < 0 || getcwd(buf, sizeof buf) == NULL)
+    return e_nil;
+  return (size_t)i < strlen(buf) ? CHAR_TO_REF((unsigned char)buf[i]) : e_nil;
 }
 
 /* Is the catch of the escape object X, which has a mark, still

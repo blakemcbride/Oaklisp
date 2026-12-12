@@ -110,5 +110,5 @@
        #t)
 
 ;;; Changing directory: to where we are, and somewhere that isn't.
-(check "cwd ." (block (set! (cwd) ".") (cwd)) ".")
+(check "cwd ." (let ((d (cwd))) (set! (cwd) ".") (equal? (cwd) d)) #t)
 (check "cwd nonexistent" (err (lambda () (set! (cwd) "/nonexistent/directory/here"))) 'error)
