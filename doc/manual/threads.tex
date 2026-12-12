@@ -69,10 +69,10 @@ process is ended instead, with a message on standard error.}
 \op{lwp}{thunk}
 \doc{Low level, used by the scheduler: queues \emph{thunk} to be called
 as the current process the next time the scheduler switches.
-\emph{Thunk} is called from inside that switch and must not return:
-if it does, the process that was switching away goes on, and its own
-queued continuation is resumed later as well, so it runs twice.
-Programs should use \df{process-run-fn} or \df{future}.}
+\emph{Thunk} is called from inside that switch, with nothing to
+return to; when it returns, the next queued process runs, as at the
+end of a process made by \df{process-run-fn}.  Programs should use
+\df{process-run-fn} or \df{future}.}
 
 % src: multiproc.oak:201
 \ty{mutex}

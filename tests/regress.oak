@@ -940,3 +940,14 @@
 (check "LIB-24 FACT of a non-integer is an error"
        (map (lambda (n) (rg-caught (lambda () (fact n)))) '(1/2 -1 a 0))
        '(caught caught caught returned))
+
+;;; LIB-25: a thunk given to LWP that returned, returned into the
+;;; switch that ran it, so the process that had switched away went on
+;;; from there, and from its queued continuation again later.
+(define (rg-lib25)
+  (let ((thunk-runs 0) (after 0))
+    (lwp (lambda () (set! thunk-runs (+ thunk-runs 1))))
+    (pause)
+    (set! after (+ after 1))
+    (list thunk-runs after)))
+(check "LIB-25 LWP with a thunk that returns" (rg-lib25) '(1 1))

@@ -545,9 +545,18 @@
 ;;; to run, by index; under the scheduler mutex.
 (define *idle-schedulers* '())
 
+;;; THUNK is called from inside a switch, by START, where it has
+;;; nothing to return to: the process switching away is queued already.
+;;; So when it returns, the next process runs, as at the end of one made
+;;; by PROCESS-RUN-FN; returning into the switch ran the switching
+;;; process on, and its queued continuation again later (LIB-25).
 (define (lwp thunk)
   (acquire-scheduler)
-  (enqueue (cons (%load-process) thunk)
+  (enqueue (cons (%load-process)
+		 (lambda ()
+		   (thunk)
+		   (start)
+		   (exit 1 "No process is left to run.~%")))
 	   *scheduleQ*)
   (release-scheduler))
 
