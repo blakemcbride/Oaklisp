@@ -478,6 +478,8 @@
 ;;; when the set value is returned).
 
 
+;;; TEST-AND-SETTABLE is exported with TEST-AND-SET, whose only method
+;;; is for it (LIB-28).
 (define-instance test-and-settable type '(ts-value) (list mutex))
 (define-instance test-and-set operation)
 

@@ -175,7 +175,7 @@
     interactive? argline get-argline cwd
     process current-process process-id process-run-fn mutex semaphore
     acquire-mutex release-mutex make-named-mutex mutex-name with-mutex
-    test-and-set
+    test-and-settable test-and-set
     thread make-thread thread-join thread-alive? thread-name
     current-thread thread-count thread-sleep
     condition-variable condition-wait condition-notify condition-notify-all

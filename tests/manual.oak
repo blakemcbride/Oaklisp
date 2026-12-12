@@ -788,6 +788,11 @@
 (check "mutex: anonymous name" (mutex-name (make mutex)) #f)
 (check "mutex-name: settable" (let ((m (make mutex))) (set! (mutex-name m) 'mine) (mutex-name m)) 'mine)
 (check "mutex-name: make-named-mutex" (mutex-name (make-named-mutex 'abc)) 'abc)
+(check "test-and-set: example"
+       (let ((ts (make test-and-settable)))
+	 (list (test-and-set ts null? 'mine) (test-and-set ts null? 'yours)))
+       '(mine #f))
+(check "test-and-settable: a mutex" (is-a? (make test-and-settable) mutex) #t)
 
 ;;; semaphores
 (define s (make semaphore))

@@ -964,3 +964,9 @@
 (check "LIB-27 HASH-KEY is exported"
        (if (variable? oaklisp-locale 'hash-key) #t #f)
        #t)
+
+;;; LIB-28: TEST-AND-SET was exported but TEST-AND-SETTABLE, the type of
+;;; its only method, was not, so user-locale could not use it.
+(check "LIB-28 TEST-AND-SETTABLE is exported"
+       (if (variable? oaklisp-locale 'test-and-settable) #t #f)
+       #t)

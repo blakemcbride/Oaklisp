@@ -84,6 +84,24 @@ one.  See \df{acquire-mutex}, \df{release-mutex} and \df{with-mutex}.}
 \doc{The name of \emph{mutex}, used in the report of a long wait;
 \df{\#f} for an anonymous one.  \df{make-named-mutex} sets it.}
 
+% src: multiproc.oak:481
+\ty{test-and-settable}
+\doc{A \df{mutex} that holds a value, initially \texttt{()}, for
+\df{test-and-set}; \texttt{(make test-and-settable)} makes one.}
+
+% src: multiproc.oak:494
+\op{test-and-set}{test-and-settable test new-value}
+\doc{Holding the mutex \emph{test-and-settable}, calls \emph{test} on
+its value, and if the result is true sets the value to
+\emph{new-value} and returns \emph{new-value}; otherwise it returns
+\df{\#f} and leaves the value alone.  \emph{New-value} should be
+true, so that the two outcomes can be told apart.}
+\begin{verbatim}
+(let ((ts (make test-and-settable)))
+  (list (test-and-set ts null? 'mine)      ; => mine
+        (test-and-set ts null? 'yours)))   ; => #f
+\end{verbatim}
+
 % src: multiproc.oak:649
 \op{pause}{}
 \doc{Lets the other processes queued to run go first; the calling
