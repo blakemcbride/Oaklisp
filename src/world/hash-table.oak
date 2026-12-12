@@ -273,7 +273,8 @@
 ;;; fraction, a complex number, or a user type with its own EQUAL?
 ;;; method.  Such a type has to add a method here as well, or two keys
 ;;; EQUAL? to each other will hash into different buckets and an
-;;; EQUAL-HASH-TABLE will never find the entry it holds.  The numeric
+;;; EQUAL-HASH-TABLE will never find the entry it holds; so HASH-KEY is
+;;; exported, for a program's types (LIB-27).  The numeric
 ;;; types do so where they are defined; see bignum.oak, rational.oak and
 ;;; complex.oak.  Whenever an EQUAL? method changes, this has to change
 ;;; with it.

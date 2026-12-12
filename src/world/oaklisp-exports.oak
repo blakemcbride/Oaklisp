@@ -113,7 +113,7 @@
     ;; Hash tables
     hash-table eq-hash-table equal-hash-table generic-hash-table
     make-eq-hash-table make-equal-hash-table make-string-hash-table
-    table-entry present?
+    table-entry present? hash-key
     object-hash object-unhash
 
     ;; Streams and I/O

@@ -957,3 +957,10 @@
 (check "LIB-26 INTERN of an interned symbol"
        (list (eq? (intern 'car) 'car) (eq? (intern 'rg-lib26) 'rg-lib26))
        '(#t #t))
+
+;;; LIB-27: HASH-KEY was not exported, so a type of a program's own
+;;; with its own EQUAL? could not be found by value in an
+;;; EQUAL-HASH-TABLE.
+(check "LIB-27 HASH-KEY is exported"
+       (if (variable? oaklisp-locale 'hash-key) #t #f)
+       #t)
