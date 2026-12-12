@@ -1,5 +1,18 @@
 2026-12-11  Blake McBride  <blake@mcbridemail.com>
 
+	Version 2.3.0~devel
+
+	* The Oaklisp Manual (doc/manual): a tutorial, and the language
+	  manual's reference grown to all of user-locale, every example
+	  checked in every mode by tests/manual.oak
+	* the bugs found writing it fixed: proceeding from a ^SUPER with
+	  no method in native code, MAP-AND-REVERSE, DUMP-STACK, EVAL's
+	  locale, FACT, LWP, INTERN, HASH-KEY and TEST-AND-SETTABLE
+	  exported, FSELECT-TYPE, HEAD, CWD from the system, and argument
+	  checks; Compiler.md and the summary corrected
+
+2026-12-11  Blake McBride  <blake@mcbridemail.com>
+
 	Version 2.2.0~devel
 
 	* the bugs of a second review of the whole system fixed: the
