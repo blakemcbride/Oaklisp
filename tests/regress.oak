@@ -883,3 +883,16 @@
   (set! lcm (lambda (a b) 42)))
 (define (rg-lcm a b) (list (lcm a b) (+ (lcm a b) 1)))
 (check "NC-12 a redefinition that does not run" (rg-lcm 4 6) '(12 13))
+
+;;; NC-15: proceeding from the error of a ^SUPER call that finds no
+;;; method returned into garbage in native code: the trap's context
+;;; frame recorded the nil the search had left as the method to return
+;;; into, not the caller.
+(define-instance rg-sup-base type '() (list object))
+(define-instance rg-sup-sub type '() (list rg-sup-base))
+(define-instance rg-sup-op operation)
+(add-method (rg-sup-op (rg-sup-sub) self) (list (^super rg-sup-base rg-sup-op self)))
+(check "NC-15 proceeding from a ^SUPER with no method"
+       (bind-error-handler (proceedable-error (lambda (e) (proceed e 'v)))
+	 (rg-sup-op (make rg-sup-sub)))
+       '(v))

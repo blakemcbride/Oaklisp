@@ -994,7 +994,7 @@ oak_rt_super_call(oak_rt_fn * fn)
   ref_t *sp = value_stack.sp;
 
   RT_LOG("super");
-  ref_t the_type, x, y, y_type, meth_type, offset, seg;
+  ref_t the_type, x, y, y_type, meth_type, offset, seg, saved_method;
   oak_native_fn f;
 
   /* The operation under the type has to be in the buffer, as the
@@ -1020,11 +1020,17 @@ oak_rt_super_call(oak_rt_fn * fn)
   y = sp[-1];			/* self */
   y_type = get_type(y);
 
+  saved_method = e_current_method;
   e_current_method = e_nil;
   oak_find_super_method(x, the_type, &e_current_method, &meth_type);
   if (e_current_method == e_nil)
     {
-      /* No handler: put the type back and let the caller trap. */
+      /* No handler: put the type back and let the caller trap.  The
+	 trap pushes a context frame, which records the current method
+	 to return into: it must be the method making the call, not the
+	 nil the search left (proceeding from the error returned into
+	 garbage). */
+      e_current_method = saved_method;
       if (sp + 1 >= value_stack.bp + value_stack.size)
 	{
 	  stack_flush(&value_stack, value_stack.filltarget);

@@ -2453,6 +2453,7 @@ loop(ref_t initial_tos)
 		ref_t the_type;
 		ref_t y_type;
 		ref_t meth_type;
+		ref_t saved_method;
 
 		POPVAL(the_type);
 		x = PEEKVAL();	/* The operation. */
@@ -2472,6 +2473,7 @@ loop(ref_t initial_tos)
 
 		y_type = get_type(y);
 
+		saved_method = e_current_method;
 		e_current_method = e_nil;
 
 		oak_find_super_method(x, the_type,
@@ -2479,6 +2481,10 @@ loop(ref_t initial_tos)
 
 		if (e_current_method == e_nil)
 		  {
+		    /* The trap may push a context frame (after
+		       ^SUPER-CXT), which records the current method:
+		       the caller's, not the nil the search left. */
+		    e_current_method = saved_method;
 		    if (trace_traps)
 		      printf("No handler for ^super operation.\n");
 		    PUSHVAL(the_type);
