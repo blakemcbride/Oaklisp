@@ -409,8 +409,10 @@
 		 (aux1 op a (cons (force (car list-of-lists))
 				  (cdr list-of-lists))))
 		(else
+		 ;; MAP: MAP-AND-REVERSE handed OP the heads backwards
+		 ;; (LIB-21).
 		 (aux1 op
-		       (cons (apply op (map-and-reverse car list-of-lists))
+		       (cons (apply op (map car list-of-lists))
 			     a)
 		       (map cdr list-of-lists))))))
 

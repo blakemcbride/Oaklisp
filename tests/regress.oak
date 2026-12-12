@@ -896,3 +896,9 @@
        (bind-error-handler (proceedable-error (lambda (e) (proceed e 'v)))
 	 (rg-sup-op (make rg-sup-sub)))
        '(v))
+
+;;; LIB-21: MAP-AND-REVERSE of six or more lists handed the operation
+;;; each set of elements backwards.
+(check "LIB-21 MAP-AND-REVERSE of six lists"
+       (map-and-reverse list '(1 a) '(2 b) '(3 c) '(4 d) '(5 e) '(6 f))
+       '((a b c d e f) (1 2 3 4 5 6)))
